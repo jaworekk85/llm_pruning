@@ -110,11 +110,42 @@ blocks, no probe calibration, safe expansion and runner/weight restoration.
 Lookup-add validation has 56 no-carry and 72 carry reference cases. This is a
 documented distribution, not an assertion that both strata are equally difficult.
 
-The exact Qwen2.5-7B tokenizer was unavailable in the local cache; no download was
-attempted. Its token-length audit and all pretrained competence remain pending.
+Token audit (2026-11-29, tokenizer/config only, no weights): Qwen2.5-7B-Instruct at
+`a09a35458c702b33eeacc393d103063234e8bc28` has the same tokenizer and chat template
+(sha256 `e360e6f6…`, `cd8e9439…`) as the 3B pilot. With `tokenizer_chat_v1`, all
+9600 static+staged prompts per family are 148–194 tokens (lookup) or 112–156 (add),
+far below the 32768 context; all answers are two single-digit tokens with 0 boundary
+failures; discovery calibration pools exceed the 4096-token budget (≥18k composed).
+Tool: `experiments/icml2027/audit_composition_tokens.py`. Pretrained competence remains pending.
 Tests use tiny random models and verify implementation only. Neither automatic
 contracts nor this review can certify that the tasks elicit the intended computation
 in a pretrained model.
+
+## Difficulty knobs (2026-11-29)
+
+The easy family alone cannot separate "composition is robust" from "the task is too
+easy". Two generator knobs keep the two-stage contract, controls and probes unchanged:
+
+| Knob | Range | What it adds |
+|---|---|---|
+| `items` | 4–16 (v1: 4) | More confusable entities and second-stage rows; names stay equal-length. |
+| `filler` | 0–48 (v1: 0) | Irrelevant "Unit-… weighs N kilograms" facts between the two tables. |
+
+Filler numbers never equal a task code, count or value (no numeric lure), filler is
+identical across a probe block, and the renamed probe renames task entities only.
+A filler level reuses the base case of `filler=0`, and level k is a prefix of k+1,
+so levels are paired on the same facts; the group ID gains a `.fillerK` suffix.
+Defaults reproduce the v1 bytes exactly (tested). Balanced target positions and
+layouts need `groups_per_split` divisible by `2 × items`.
+
+Token audit, Qwen2.5-7B, `items=16, filler=48`: 1138–1579 prompt tokens (lookup),
+1109–1421 (add); answers still two digit tokens with 0 boundary failures.
+
+Open choices before a difficulty sweep: fixed calibration across levels (the current
+screen calibrates on the evaluated dataset, so masks change with difficulty), and a
+fixed 4096-token budget covers only about three long prompts. Depth above two steps
+is not implemented: it needs a K-stage linked contract (staged chain, Z definition)
+rather than another generator option. Higher difficulty is not validated on any model.
 
 ## Acceptance gate and later factual track
 

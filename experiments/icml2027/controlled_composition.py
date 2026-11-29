@@ -16,6 +16,8 @@ from llm_pruning.prompt_records import PromptRecord
 BENCHMARK_ID = "controlled_composition_v1"
 FAMILIES = ("lookup_lookup", "lookup_add")
 ROLES = ("reference", "changed_target", "changed_distractor", "reordered", "renamed")
+MAX_ITEMS = 16
+MAX_FILLER = 48
 
 
 def solve(case, family):
@@ -27,17 +29,28 @@ def solve(case, family):
 
 
 def render_context(case, family, layout):
+    """Filler (irrelevant other-relation facts) follows the first-stage table when present."""
+    filler = case.get("filler", [])
     if layout == "sentences":
         context = "\n".join(f"{name} has code {value}." if family == "lookup_lookup"
                             else f"{name} holds {value} units." for name, value in case["entities"])
+        if filler:
+            context += "\n" + "\n".join(f"{name} weighs {value} kilograms." for name, value in filler)
         if family == "lookup_lookup":
             context += "\n" + "\n".join(f"Code {key} has value {value}." for key, value in case["values"])
     else:
         context = "Entity | " + ("Code" if family == "lookup_lookup" else "Units") + "\n"
         context += "\n".join(f"{name} | {value}" for name, value in case["entities"])
+        if filler:
+            context += "\nOther entity | Kilograms\n" + "\n".join(f"{name} | {value}" for name, value in filler)
         if family == "lookup_lookup":
             context += "\nCode | Value\n" + "\n".join(f"{key} | {value}" for key, value in case["values"])
     return "Use only the following fictional records.\n" + context
+
+
+def difficulty_label(case):
+    label = f"{len(case['entities'])}_entities"
+    return label + f"_{len(case['filler'])}_filler" if case.get("filler") else label
 
 
 def _records(case, family, layout, group, role, split, seed, fixture):
@@ -60,7 +73,7 @@ def _records(case, family, layout, group, role, split, seed, fixture):
     for variant, prompt in prompts.items():
         yield PromptRecord(id=f"{episode_id}.{variant}", domain="controlled_composition",
             prompt=prompt, split=split, source_type="synthetic", source_name=BENCHMARK_ID,
-            prompt_type="short_answer", difficulty=f"{len(case['entities'])}_entities",
+            prompt_type="short_answer", difficulty=difficulty_label(case),
             language="en", target=str(intermediate if variant == "a" else final), license="CC0-1.0",
             capability="context_lookup" if variant == "a" or (variant == "b" and family == "lookup_lookup")
                        else "addition" if variant == "b" else "composition", task=variant,
@@ -74,26 +87,47 @@ def _records(case, family, layout, group, role, split, seed, fixture):
                 "research_limit": "Context use only; no parametric-storage or neural-mechanism claim."})
 
 
+def filler_records(base_group, digest, case, count):
+    """Irrelevant facts from a separate RNG; nested in count and free of task numbers.
+
+    Names use a distinct prefix and two-digit index (stable nesting); numbers never
+    equal a code, count or value, so filler adds length but no numeric lure.
+    """
+    rng = random.Random(int(hashlib.sha256((base_group + ".filler").encode()).hexdigest(), 16))
+    used = {n for pair in (*case["entities"], *case["values"]) for n in pair if type(n) is int}
+    pool = [n for n in range(10, 100) if n not in used]
+    rng.shuffle(pool)
+    return [(f"Unit-{digest[20:30]}-{j:02d}", pool[j]) for j in range(count)]
+
+
 def build_controlled_benchmark(*, family="lookup_lookup", groups_per_split=128,
-                               seed=2027, namespace="composition_v1", items=4, fixture=False):
+                               seed=2027, namespace="composition_v1", items=4, filler=0, fixture=False):
     """Each split/group has its own RNG: expansion preserves old cases and splits.
 
     Five role episodes share a source group; all four static variants use the same
     evidence within an episode. Final and intermediate labels are two-digit integers.
+
+    Difficulty knobs: ``items`` confusable entities (4..16) and ``filler`` irrelevant
+    facts (0..48). A filler level keeps the base case of filler=0 (paired across
+    levels) and filler=k is a prefix of filler=k+1. Defaults reproduce v1 exactly.
     """
     if family not in FAMILIES or type(groups_per_split) is not int or groups_per_split < 1:
         raise ValueError("Known family and positive groups_per_split required")
-    if type(seed) is not int or seed < 0 or type(items) is not int or not 4 <= items <= 8:
-        raise ValueError("Nonnegative integer seed and 4..8 items required")
+    if type(seed) is not int or seed < 0 or type(items) is not int or not 4 <= items <= MAX_ITEMS:
+        raise ValueError(f"Nonnegative integer seed and 4..{MAX_ITEMS} items required")
+    if type(filler) is not int or not 0 <= filler <= MAX_FILLER:
+        raise ValueError(f"filler must be an integer in 0..{MAX_FILLER}")
     if not isinstance(namespace, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", namespace):
         raise ValueError("Simple explicit namespace required")
     records = []
     for split in ("discovery", "validation", "test"):
         for i in range(groups_per_split):
-            group = f"{namespace}.seed{seed}.{family}.items{items}.{split}.{i:06d}"
-            digest = hashlib.sha256(group.encode()).hexdigest()
+            base_group = f"{namespace}.seed{seed}.{family}.items{items}.{split}.{i:06d}"
+            group = base_group + (f".filler{filler}" if filler else "")
+            digest = hashlib.sha256(base_group.encode()).hexdigest()
             rng = random.Random(int(digest, 16))
-            names = [f"Item-{digest[:10]}-{j}" for j in range(items)]
+            width = 1 if items <= 10 else 2  # equal-length names; v1 (items<=8) unchanged
+            names = [f"Item-{digest[:10]}-{j:0{width}d}" for j in range(items)]
             rng.shuffle(names)
             codes = rng.sample(range(10, 80), items)
             values = rng.sample(range(10, 100), items)
@@ -103,6 +137,8 @@ def build_controlled_benchmark(*, family="lookup_lookup", groups_per_split=128,
             case = {"entities": list(zip(names, codes)), "target_entity": names[target_index],
                     "values": list(zip(codes, values)), "addend": rng.randrange(2, 10)}
             rng.shuffle(case["values"])
+            if filler:
+                case["filler"] = filler_records(base_group, digest, case, filler)
             layout = ("sentences", "rows")[(i // items) % 2]
             for role in ROLES:
                 probe = {**case, "entities": list(case["entities"]), "values": list(case["values"])}
@@ -115,7 +151,8 @@ def build_controlled_benchmark(*, family="lookup_lookup", groups_per_split=128,
                     probe["entities"] = probe["entities"][1:] + probe["entities"][:1]
                     probe["values"] = probe["values"][1:] + probe["values"][:1]
                 elif role == "renamed":
-                    mapping = {name: f"Item-{digest[10:20]}-{j}" for j, (name, _) in enumerate(case["entities"])}
+                    mapping = {name: f"Item-{digest[10:20]}-{j:0{width}d}"
+                               for j, (name, _) in enumerate(case["entities"])}
                     probe["entities"] = [(mapping[name], number) for name, number in probe["entities"]]
                     probe["target_entity"] = mapping[case["target_entity"]]
                 records.extend(_records(probe, family, layout, group, role, split, seed, fixture))
@@ -140,7 +177,14 @@ def validate_controlled_benchmark(records):
         case = m["symbolic_case"]
         names, numbers = zip(*case["entities"])
         keys, values = zip(*case["values"])
-        if (not 4 <= len(names) <= 8 or len(set(names)) != len(names)
+        filler = case.get("filler", [])
+        filler_names = [name for name, _ in filler]
+        if (("filler" in case and not filler) or len(filler) > MAX_FILLER
+                or len(set(filler_names)) != len(filler_names) or set(filler_names) & set(names)
+                or any(type(n) is not int or not 10 <= n < 100 or n in {*numbers, *keys, *values}
+                       for _, n in filler)):
+            raise ValueError("Invalid filler: unique new names, two-digit numbers, no task-number lure")
+        if (not 4 <= len(names) <= MAX_ITEMS or len(set(names)) != len(names) or len({len(n) for n in names}) != 1
                 or len(set(numbers)) != len(numbers) or len(set(keys)) != len(keys)
                 or len(set(values)) != len(values) or set(numbers) != set(keys)
                 or case["target_entity"] not in names
@@ -173,6 +217,8 @@ def validate_controlled_benchmark(records):
             original_entities, probe_entities = dict(original['entities']), dict(probe['entities'])
             if dict(original['values']) != dict(probe['values']) or original['addend'] != probe['addend']:
                 raise ValueError("Probe must preserve the second-stage rule")
+            if original.get('filler') != probe.get('filler'):
+                raise ValueError("Filler must stay identical within a probe block")
             if role in {'changed_target', 'changed_distractor'}:
                 if (list(original_entities) != list(probe_entities)
                         or original['target_entity'] != probe['target_entity']

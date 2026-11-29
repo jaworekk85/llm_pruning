@@ -13,14 +13,15 @@ Other framework tools: `docs/code_map.md`; task design: `docs/composition_benchm
 
 ## Verified
 
-- Last code verification (2026-11-29): 318 tests passed offline on CPU; tiny models only.
+- Last code verification (2026-11-29): 330 tests passed offline on CPU; tiny models only.
 - New generic tool: component-protected Wanda with per-matrix matched budgets and
   random/layer-cost-matched controls, plus discovery-only answer-loss probes that select
   components to protect, and a validation protected-composition screen
   (`docs/protected_pruning.md`). None has run on a pretrained model.
-- Lookup→lookup / lookup→add: 128 source groups/split each, 7680 records/family.
+- Lookup→lookup / lookup→add: 128 source groups/split each, 7680 records/family; new
+  difficulty knobs items/filler (paired levels, v1 bytes unchanged), untested on models.
 - Both preflights passed; first screen uses 8 reference groups plus probes (40 episodes).
-- Exact 7B tokenizer/model competence remain unvalidated.
+- 7B token audit passed (tokenizer only, rev a09a354; same tokenizer as 3B); competence unvalidated.
 - Documentation cleanup preserves previous versions in Git; code, data and results unchanged.
 
 ## Next task

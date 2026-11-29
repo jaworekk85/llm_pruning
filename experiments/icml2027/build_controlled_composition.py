@@ -32,11 +32,13 @@ def build_dataset(output_dir, **settings):
             "reference_target_positions": dict(Counter(
                 next(i for i, (name, _) in enumerate(r.metadata["symbolic_case"]["entities"])
                      if name == r.metadata["symbolic_case"]["target_entity"]) for r in reference)),
+            "difficulty": {"items": settings.get("items", 4), "filler": settings.get("filler", 0)},
             "symbolic_labels_and_probe_contract": "passed",
             "pretrained_feasibility": "not_evaluated"}
         run.write_json("audit.json", audit)
         run.complete(["# Controlled composition benchmark", "", "Status: complete; no model inference.",
-            f"Family: {settings.get('family', 'lookup_lookup')}; records: {len(records)}.",
+            f"Family: {settings.get('family', 'lookup_lookup')}; records: {len(records)}; "
+            f"difficulty items={audit['difficulty']['items']}, filler={audit['difficulty']['filler']}.",
             f"Independent source groups per split: {audit['groups_per_split']}.",
             "Each group: reference plus target/distractor/order/name probes; four static variants each.",
             "A/B/composed/oracle share exact evidence; executable gold and complete probes checked.",
@@ -53,7 +55,8 @@ def main():
     parser.add_argument("--groups-per-split", type=int, default=128)
     parser.add_argument("--seed", type=int, default=2027)
     parser.add_argument("--namespace", default="composition_v1")
-    parser.add_argument("--items", type=int, default=4)
+    parser.add_argument("--items", type=int, default=4, help="Confusable entities per context (4..16).")
+    parser.add_argument("--filler", type=int, default=0, help="Irrelevant lure-free facts per context (0..48).")
     parser.add_argument("--fixture", action="store_true")
     args = vars(parser.parse_args())
     output = args.pop("output_dir")

@@ -148,3 +148,72 @@ def test_baseline_only_cli_never_constructs_pruner(tmp_path, tiny_loaded, monkey
     metrics = json.loads((output / 'metrics.json').read_text())
     assert len(metrics) == 1 and metrics[0]['retained_fraction'] == 1
     assert len(capsys.readouterr().out.splitlines()) <= 40
+
+
+V1_SHA = {'lookup_lookup': '581e54ee', 'lookup_add': 'f352a146'}
+
+
+@pytest.mark.parametrize('family', ['lookup_lookup', 'lookup_add'])
+def test_default_difficulty_reproduces_documented_v1_bytes(family):
+    import hashlib
+    from dataclasses import asdict
+    records = build_controlled_benchmark(family=family)
+    data = ''.join(json.dumps(asdict(r), ensure_ascii=False, allow_nan=False) + '\n' for r in records).encode()
+    assert hashlib.sha256(data).hexdigest().startswith(V1_SHA[family])
+    assert all('filler' not in r.metadata['symbolic_case'] for r in records)
+
+
+@pytest.mark.parametrize('family', ['lookup_lookup', 'lookup_add'])
+def test_filler_is_paired_nested_lure_free_and_irrelevant(family):
+    base = validate_controlled_benchmark(build_controlled_benchmark(family=family, groups_per_split=4))
+    small = validate_controlled_benchmark(build_controlled_benchmark(family=family, groups_per_split=4, filler=8))
+    large = validate_controlled_benchmark(build_controlled_benchmark(family=family, groups_per_split=4, filler=16))
+    assert len(base) == len(small) == len(large)
+    for key, episode in base.items():
+        group = episode['a'].metadata['source_group_id']
+        role = episode['a'].metadata['case_role']
+        s = small[f'{group}.filler8.{role}']
+        l = large[f'{group}.filler16.{role}']
+        case, s_case, l_case = (e['a'].metadata['symbolic_case'] for e in (episode, s, l))
+        assert {k: v for k, v in s_case.items() if k != 'filler'} == case  # same base case
+        assert l_case['filler'][:8] == s_case['filler'] and len(l_case['filler']) == 16
+        task_numbers = {n for pair in (*case['entities'], *case['values']) for n in pair if type(n) is int}
+        assert not {n for _, n in l_case['filler']} & task_numbers
+        assert all(e[v].target == episode[v].target for e in (s, l) for v in episode)
+        assert all(name in l['composed'].prompt for name, _ in l_case['filler'])
+        assert s['a'].difficulty == '4_entities_8_filler'
+        assert len(l['composed'].prompt) > len(s['composed'].prompt) > len(episode['composed'].prompt)
+
+
+def test_many_items_have_equal_length_names_and_balanced_design():
+    records = build_controlled_benchmark(groups_per_split=32, items=16)
+    episodes = validate_controlled_benchmark(records)
+    reference = [e['a'] for e in episodes.values() if e['a'].metadata['case_role'] == 'reference']
+    names = {n for r in reference for n, _ in r.metadata['symbolic_case']['entities']}
+    assert len({len(n) for n in names}) == 1
+    positions = [[n for n, _ in r.metadata['symbolic_case']['entities']].index(
+        r.metadata['symbolic_case']['target_entity']) for r in reference if r.split == 'validation']
+    assert sorted(positions) == sorted(list(range(16)) * 2)
+    for bad in ({'items': 17}, {'filler': 49}, {'filler': -1}, {'filler': True}):
+        with pytest.raises(ValueError):
+            build_controlled_benchmark(groups_per_split=1, **bad)
+
+
+@pytest.mark.parametrize('problem', ['lure', 'reused_name', 'probe_mismatch'])
+def test_filler_audit_rejects_lures_and_inconsistent_blocks(problem):
+    records = build_controlled_benchmark(groups_per_split=1, filler=4)
+    target = records[0].metadata['symbolic_case']
+    if problem == 'lure':
+        bad = {**target, 'filler': [(target['filler'][0][0], target['entities'][0][1]), *target['filler'][1:]]}
+    elif problem == 'reused_name':
+        bad = {**target, 'filler': [(target['entities'][0][0], target['filler'][0][1]), *target['filler'][1:]]}
+    else:
+        bad = {**target, 'filler': target['filler'][:3]}
+    episode = records[0].metadata['episode_id']
+    from experiments.icml2027.controlled_composition import _records
+    m = records[0].metadata
+    fresh = {r.task: r for r in _records(bad, m['task_family'], m['template_id'], m['source_group_id'],
+                                          m['case_role'], records[0].split, m['builder_seed'], False)}
+    tampered = [fresh[r.task] if r.metadata['episode_id'] == episode else r for r in records]
+    with pytest.raises(ValueError):
+        validate_controlled_benchmark(tampered)
