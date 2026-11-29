@@ -19,6 +19,18 @@ A routine fix does not need the research strategy, long spec or literature audit
 | Current candidate's novelty and source log | [Composition review](composition_novelty_review_2026-10-13.md) |
 | Earlier prediction hypothesis and literature | [Main audit](../ICML2027_RELATED_WORK_AND_NOVELTY_AUDIT.md), §18–21 |
 | Find relevant code | [Code map](code_map.md) |
+| Prompt records, splits and dataset provenance | [Prompt dataset protocol](prompt_dataset_protocol.md) |
+
+## Shared lab tools (independent of the current question)
+
+| Tool | Owning file |
+|---|---|
+| Component IDs and reversible masks | [Component masks](component_masks.md) |
+| Activation collection (heads, MLP groups) | [Component activations](component_activations.md) |
+| Held-out causal mask evaluation, prompt policies | [Causal evaluation](component_causal_evaluation.md) |
+| Mask budgets, bootstrap and precision planning | [Mask uncertainty](mask_uncertainty.md) |
+| Wanda frontiers and organization diagnostics | [Pruning and organization](pruning_and_organization.md) |
+| Legacy activation metrics, QA ablation, MC protocol | [Legacy methods](legacy_activation_methods.md) |
 | General methodology beyond this pilot | [Research spec](../LLM_PRUNING_AGENT_RESEARCH_SPEC.md), selected sections |
 
 Keep instructions in their owner; elsewhere link to them. STATUS reports milestones,
@@ -27,9 +39,9 @@ accepted flags/config fields. Preserve code/API paths and reproducibility artifa
 
 ## Historical versions
 
-Superseded text is preserved **in full, byte for byte, in commit**
-`58e27a0c126cd31458c6ef73e6dc369e67535a4a`. No history rewrite or result deletion was performed.
-The following immutable links show the pre-cleanup versions:
+Superseded text is preserved **in full, byte for byte**, in commit
+`58e27a0c126cd31458c6ef73e6dc369e67535a4a` (2026-10 cleanup) or `adc6906` (2026-11-29
+merge; stub pointer files removed). No history rewrite or result deletion was performed.
 
 | Material | Preserved version |
 |---|---|
@@ -41,17 +53,15 @@ The following immutable links show the pre-cleanup versions:
 | Earlier paper assessment | [Readiness plan](https://github.com/jaworekk85/llm_pruning/blob/58e27a0c126cd31458c6ef73e6dc369e67535a4a/docs/paper_readiness_plan.md) |
 | Earlier result labels and thesis | [Result index](https://github.com/jaworekk85/llm_pruning/blob/58e27a0c126cd31458c6ef73e6dc369e67535a4a/docs/paper_result_index.md) |
 | Earlier runtime notes and measurements | [Experiment log](https://github.com/jaworekk85/llm_pruning/blob/58e27a0c126cd31458c6ef73e6dc369e67535a4a/docs/experiment_log.md) |
+| Full ablation, metrics and MC methodology notes (merged 2026-11-29) | [ablation](https://github.com/jaworekk85/llm_pruning/blob/adc6906445311e3fbae0ba202c3748101ae5f78d/docs/ablation.md), [metrics](https://github.com/jaworekk85/llm_pruning/blob/adc6906445311e3fbae0ba202c3748101ae5f78d/docs/metrics.md), [MC](https://github.com/jaworekk85/llm_pruning/blob/adc6906445311e3fbae0ba202c3748101ae5f78d/docs/mc_evaluation_methodology.md) |
+| Earlier 2026-10-11 prediction-candidate literature review | [Review](literature_novelty_review_2026-10-11.md) (kept in place; cited by the main audit) |
 
 Offline retrieval: `git show <commit>:<path>`; inspect only the relevant lines.
 A full clone contains this history; a shallow clone may need to fetch the commit.
 Historical assessments are not current scientific evidence. Raw ignored `results/`
 remain local and require separate transfer; Git history does not back them up.
 
-## Local size and housekeeping
+## Housekeeping
 
-Measured 15 Oct 2026 before cleanup: tracked files 6.92 MiB; local `venv/` 4.74 GiB,
-`results/` 599.51 MiB. Environment/results dominate disk, not code or Markdown.
-They are ignored by Git and are not sent when cloning/pushing. Keep them until
-their reproducibility/backup requirements have been handled; this cleanup retains
-both. Do not remove packages, rewrite history or introduce a framework refactor
-merely to reduce document-reading cost.
+Environment (`.venv/`) and `results/` dominate disk; both are ignored by Git and not
+backed up by it. Do not rewrite history or refactor merely to reduce reading cost.

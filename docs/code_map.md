@@ -58,7 +58,7 @@ Read the named module for a task; avoid opening datasets/results wholesale.
 | `generate_text.py` | Generation sanity check; top-level `main.py` is a legacy entrypoint. |
 | `collect_activations.py` | QA/prompt activation collection; top-level `activations.py` is a legacy entrypoint. |
 | `collect_choice_activations.py`, `collect_choice_answer_activations.py` | MC prompt/teacher-forced answer activation collection. |
-| `analyze_activations.py`, `compare_component_rankings.py`, `plot_neuron_heatmap.py` | Activation scores, ranking comparisons and visualization. |
+| `analyze_activations.py`, `compare_component_rankings.py`, `plot_neuron_heatmap.py` | Activation scores, ranking comparisons and visualization. Legacy methods: `docs/legacy_activation_methods.md`. |
 | `ablate_components.py`, `run_ablation_grid.py` | QA loss interventions, controls and budget sweeps. |
 | `evaluate_mc_ablation.py` | Legacy domain-based MC ablations; shares scoring with the new baseline runner. |
 | `bootstrap_mc_results.py`, `summarize_mc_curve.py`, `summarize_ablation_budgets.py` | Existing uncertainty and curve/budget summaries. |
