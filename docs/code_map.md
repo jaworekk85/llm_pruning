@@ -26,7 +26,8 @@ Read the named module for a task; avoid opening datasets/results wholesale.
 | `discovery_selection.py` | Completed discovery-run provenance/coverage checks and generic per-target activation selectivity rankings. |
 | `causal_evaluation.py` | Seeded disjoint random/layer/cost-matched masks, same-example MC evaluation, paired per-target damage and control contrasts. |
 | `mask_uncertainty.py` | Paired crossed bootstrap, finite-mask-pool correction, multiplicity and validation-only mask precision planning. See `docs/mask_uncertainty.md`. |
-| `wanda.py` | Reversible sequential-block, row-wise Wanda; full-attention Llama/Qwen2 projection adapter, padding-aware norms, actual dense storage/nonzero counts. |
+| `wanda.py` | Reversible sequential-block, row-wise Wanda; full-attention Llama/Qwen2 projection adapter, padding-aware norms, actual dense storage/nonzero counts; optional `ProtectedLines` protection with per-matrix matched budgets. |
+| `protected_pruning.py` | Component IDs → protected weight rows/columns (GQA-aware), footprints, and baseline/random/layer-cost-matched protection conditions for `WandaPruning.apply(protected=...)`. See `docs/protected_pruning.md`. |
 | `compression_frontier.py` | Prompt-only discovery calibration and held-out per-value/non-target/explicit-core quality at fixed independent pruning budgets. |
 | `organization_diagnostics.py` | Discovery-only activation/causal vectors, concentration, overlap and repeated-run stability with coverage and signed-score preservation. |
 | `short_answers.py` | Strict integer parsing, plain/native prompt formatting, greedy generation with left-padding/context guards. |

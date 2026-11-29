@@ -13,6 +13,7 @@ A routine fix does not need the research strategy, long spec or literature audit
 | Research priorities, phases and partner scope | [Research strategy](research_strategy.md) |
 | ICML runner contract, artifacts and lock | [ICML project](projects/icml2027.md) |
 | Task semantics, probes and scientific acceptance | [Benchmark design](composition_benchmark_design.md) |
+| Component-protected pruning contract | [Protected pruning](protected_pruning.md) |
 | Uncertainty, size and confirmation planning | [Validation plan](composition_validation_plan.md) |
 | Current candidate's novelty and source log | [Composition review](composition_novelty_review_2026-10-13.md) |
 | Earlier prediction hypothesis and literature | [Main audit](../ICML2027_RELATED_WORK_AND_NOVELTY_AUDIT.md), §18–21 |

@@ -36,7 +36,8 @@ Nie mamy jeszcze naukowych wyników z docelowego modelu pretrained.
 | Pomiar aktywacji i wyłączanie głów uwagi / grup MLP w zadaniach wielokrotnego wyboru | Gotowe w kodzie; docelowe pomiary wymagają zasobów do inferencji |
 | Przycinanie Wandą i porównanie jakości przy różnych budżetach wag | Gotowe w kodzie; wymaga uruchomienia na modelu pretrained |
 | Test kompozycji przed i po przycinaniu, z kontrolami | Gotowe w kodzie; czeka na sprawdzenie kompetencji modelu na GPU |
-| Przyczynowa mapa kompozycji i ochrona jej komponentów podczas kompresji | Wymaga rozszerzenia kodu; następny etap zależny od pilota |
+| Ochrona wybranych komponentów podczas przycinania (Wanda, ten sam budżet, losowe kontrole) | Gotowe w kodzie jako ogólne narzędzie ([opis](protected_pruning.md)); brak jeszcze skryptu eksperymentu |
+| Wybór komponentów do ochrony dla zadań z odpowiedzią tekstową (np. kompozycji) | Wymaga rozszerzenia kodu; następny krok |
 | Pełne eksperymenty wielojęzyczne, strumieniowe i fizyczna kompresja | Kierunki rozwoju; brak kompletnych ścieżek eksperymentalnych |
 
 Dane rozdzielamy na trzy części: **discovery** do wyboru komponentów i kalibracji,
@@ -183,6 +184,7 @@ Wspólne narzędzia pozostają użyteczne dla innych eksperymentów z punktów A
 
 ## 6. Co można dobudować dla UCT i Waikato?
 
+Współpraca z UCT jest od 2026-11-28 wstrzymana (nie zamknięta).
 To propozycje do uzgodnienia z partnerami. Nie mamy jeszcze dedykowanych,
 kompletnych implementacji tych projektów ani uzgodnionych terminów.
 

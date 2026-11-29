@@ -1,6 +1,7 @@
-# Status — 2026-10-15
+# Status — 2026-11-28
 
-Primary goal: ICML 2027. UCT/Waikato are independent planned collaborations.
+Main paper: ICML 2027 or IJCAI 2027 (undecided).
+UCT collaboration on hold (not closed); Waikato independent. See strategy §Venues.
 
 ## Current state
 
@@ -12,7 +13,9 @@ Other framework tools: `docs/code_map.md`; task design: `docs/composition_benchm
 
 ## Verified
 
-- Last code verification: 282 tests passed offline; tiny models only.
+- Last code verification (2026-11-29): 305 tests passed offline on CPU; tiny models only.
+- New generic tool: component-protected Wanda with per-matrix matched budgets and
+  random/layer-cost-matched controls (`docs/protected_pruning.md`); no runner uses it yet.
 - Lookup→lookup / lookup→add: 128 source groups/split each, 7680 records/family.
 - Both preflights passed; first screen uses 8 reference groups plus probes (40 episodes).
 - Exact 7B tokenizer/model competence remain unvalidated.
