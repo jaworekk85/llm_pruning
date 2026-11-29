@@ -33,5 +33,6 @@ Local pilot (RTX 4070 8 GB, 2026-11-29): data rebuilt (LF hashes match), Qwen2.5
 pinned/cached, config `composition_lookup_local3b_8.json` validated; run `--baseline-only`
 when the shared GPU is free. 3B is a pilot, not the target 7–8B model.
 
+Factual closed-book track (SOCRATES): design only, `docs/factual_composition_design.md`.
 Limits: exploratory uncertainty/point flags; context use ≠ factual storage;
 masks ≠ physical compression; targeted restoration and confirmation analysis pending.

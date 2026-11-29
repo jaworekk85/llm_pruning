@@ -163,12 +163,9 @@ selectors. Absence of an effect on this easy family is not evidence that all ski
 composition is robust. More difficult tasks must preserve the same identification
 controls rather than merely add longer calculations.
 
-For stored factual knowledge, the next separate track should use source-audited
-closed-book atomic/composed queries with aliases and bridge types, plus grounded
-versions of the same cases. A candidate source is SOCRATES; MuSiQue is a candidate
-for natural grounded transfer. They were read for methodology, not downloaded or
-approved as ready imports. Neither may be labeled contamination-free for our model
-without an audit; output evaluation there will require more than an integer parser.
+For stored factual knowledge, a separate closed-book track (SOCRATES primary,
+MuSiQue for grounded transfer) is designed in `factual_composition_design.md`;
+nothing is downloaded or imported yet.
 
 Methodological basis: [MuSiQue](https://aclanthology.org/2022.tacl-1.31/), §3–4,
 requires dependence between connected steps and tests shortcut risks;
