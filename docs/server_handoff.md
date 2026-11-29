@@ -87,7 +87,10 @@ be downloaded onto the local phone-tethered machine as part of this handoff.
 Use the installed Hugging Face Hub client/model repository to resolve and cache
 the revision; do not put tokens in configs or tracked files. Keep inference config
 `local_files_only=true`. Verify tokenizer chat-template identity and prompt-token
-lengths at the pinned revision: the exact 7B tokenizer was unavailable locally.
+lengths at the pinned revision. Locally (2026-11-29) HF `main` resolved to
+`a09a35458c702b33eeacc393d103063234e8bc28`; its tokenizer passed
+`audit_composition_tokens.py` (see `docs/composition_benchmark_design.md`). Pin that
+revision unless there is a reason to change it; then re-run the audit on the server.
 Model code and native chat prompting are engineering-tested, not pretrained-validated.
 
 Create a fresh JSON copy next to the template config, e.g.
