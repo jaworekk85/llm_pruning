@@ -28,6 +28,7 @@ Read the named module for a task; avoid opening datasets/results wholesale.
 | `mask_uncertainty.py` | Paired crossed bootstrap, finite-mask-pool correction, multiplicity and validation-only mask precision planning. See `docs/mask_uncertainty.md`. |
 | `wanda.py` | Reversible sequential-block, row-wise Wanda; full-attention Llama/Qwen2 projection adapter, padding-aware norms, actual dense storage/nonzero counts; optional `ProtectedLines` protection with per-matrix matched budgets. |
 | `protected_pruning.py` | Component IDs → protected weight rows/columns (GQA-aware), footprints, and baseline/random/layer-cost-matched protection conditions for `WandaPruning.apply(protected=...)`. See `docs/protected_pruning.md`. |
+| `answer_probes.py` | Teacher-forced gold-answer NLL, single-component short-answer causal probes, cluster-weighted target-vs-reference rankings and top-k selection. See `docs/protected_pruning.md`. |
 | `compression_frontier.py` | Prompt-only discovery calibration and held-out per-value/non-target/explicit-core quality at fixed independent pruning budgets. |
 | `organization_diagnostics.py` | Discovery-only activation/causal vectors, concentration, overlap and repeated-run stability with coverage and signed-score preservation. |
 | `short_answers.py` | Strict integer parsing, plain/native prompt formatting, greedy generation with left-padding/context guards. |
@@ -42,6 +43,7 @@ Read the named module for a task; avoid opening datasets/results wholesale.
 | `icml2027/build_composition_data.py`, `composition_data.py` | Deterministic context-supplied data or numeric-fact import; split source groups before variants; fresh manifests. |
 | `icml2027/build_controlled_composition.py`, `controlled_composition.py` | Research feasibility candidate: shared-evidence lookup→lookup / lookup→addition, executable labels, complete paired probes, expansion preserving splits. See `docs/composition_benchmark_design.md`. |
 | `icml2027/composition_controls.py` | Reference-only primary estimates and separate behavioral sensitivity/invariance probe readouts. |
+| `icml2027/probe_composition_components.py` | Discovery-only component answer-loss probes on linked tasks; ranking and `selection.json` for protected pruning; `--validate-only`. |
 | `icml2027/plan_composition_precision.py` | Offline independent-source-group size scenarios, known-range bounds and assumed-SD power approximations; no inference. See `docs/composition_validation_plan.md`. |
 | `icml2027/run_composition_screen.py`, `composition_config.py` | Integer generation/Wanda screen, exact calibration token budgets, staged evaluation, artifacts and frozen test lock; no-model preflight. See `docs/projects/icml2027.md`. |
 | `collect_component_activations.py` | MC target-aware head/MLP-group collection; shared baseline config + collection flags; exclusive artifacts and `--validate-only`. See `docs/component_activations.md`. |
