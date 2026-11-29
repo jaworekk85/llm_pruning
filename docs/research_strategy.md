@@ -1,11 +1,13 @@
-# Research strategy — 2026-10-13
+# Research strategy — 2026-11-28
 
 ## Aim and priority
 
 Map knowledge and computation inside pretrained LLMs and use causal evidence to
-understand and improve selective compression. **Primary publication objective:
-ICML 2027.** UCT (South Africa) and Waikato (New Zealand) are independent planned
-collaboration tracks. Their questions below are proposals, not partner commitments.
+understand and improve selective compression. **Main paper target: ICML 2027 or
+IJCAI 2027 (undecided; see Venues).**
+UCT (South Africa) is on hold, not closed; Waikato (New Zealand) remains an
+independent planned track. Their questions below are proposals, not partner commitments.
+File/config names containing `icml2027` denote the pilot, not a venue decision.
 
 This file owns project priorities and decisions. Technical reference: research
 spec §8–§10/§15. ICML pilot protocol: [projects/icml2027.md](projects/icml2027.md).
@@ -16,13 +18,27 @@ Read these only when the task needs scientific design; ordinary fixes need STATU
 | Project | Candidate question | Current priority |
 |---|---|---|
 | ICML 2027 | Does pruning preserve constituent skills while impairing their composition, and can localized support explain and mitigate that loss? | First candidate to screen; not a confirmed phenomenon or novelty claim. |
-| UCT / South Africa | Which shared and language-specific components support low-resource languages, and what must a compact specialist preserve? | Prepare language/data/evaluation choices with partners; reuse the static pipeline. |
+| UCT / South Africa | Which shared and language-specific components support low-resource languages, and what must a compact specialist preserve? | On hold since 2026-11-28 (not closed); no partner preparation until revived. |
 | Waikato / New Zealand | When do changing competence requirements invalidate a specialist, and what capacity action is worth its cost? | Prepare a stream/evaluation protocol with partners; implement a controller after static validation. |
 
 Common tools: target metadata, split isolation, evaluators, component IDs/masks,
 activation/causal measurements, independent pruning, uncertainty and manifests.
 Share tools rather than claim one paper answers all three projects. Neither a
 language benchmark nor drift engineering is required to finish the ICML screen.
+
+## Venues (decision pending, 2026-11-28)
+
+Dates are from trackers/official pages on 2026-11-28; confirm on official CFPs.
+
+| Venue | Place | Deadline | Notes |
+|---|---|---|---|
+| IJCAI 2027 | Kyoto (Aug 7–13) + Hengqin | ~2027-01-04 (unofficial) | Broad AI; low acceptance rate, summary rejects. |
+| ICML 2027 | Rio (Jul 31–Aug 6) | abstract 01-14, paper 01-22 | Best topical fit; author would attend remotely. |
+
+The same paper cannot be under review at ICML and IJCAI at once (overlapping review
+periods). The author's IJCNN 2027 paper is a separate project in another repository. Choose
+the main venue at a gate after the dense baseline and first validation screen; if
+evidence is not ready, prefer a later venue over a premature submission.
 
 ## ICML alternatives and decision gate
 

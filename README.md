@@ -1,8 +1,11 @@
 # LLM Pruning Research Framework
 
-Study how knowledge and computation are organized inside pretrained LLMs and how
-that relates to selective compression. **Primary publication objective: ICML 2027.**
-UCT multilingual and Waikato streaming are independent planned collaborations.
+A general research lab for studying how knowledge and computation are organized
+inside pretrained LLMs (activations, components, causal interventions) and how that
+relates to compression and pruning. Any single research question is one application
+of the framework, not its definition. **Current application — main paper target: ICML 2027 or IJCAI 2027
+(undecided).** UCT collaboration is on hold; Waikato streaming is an independent
+planned collaboration.
 
 Start with [STATUS.md](STATUS.md). For a new GPU server, follow
 [server handoff](docs/server_handoff.md): rebuild ignored data, pin/cache the model

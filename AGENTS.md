@@ -6,10 +6,14 @@ controlled lookup. Generated `results/` data must be rebuilt after cloning.
 
 ## Project and navigation
 
-Study knowledge/computation organization and selective LLM compression.
-Primary objective: **ICML 2027**, currently composition under pruning (unconfirmed).
-Organization→compressibility is secondary. Planned UCT multilingual and Waikato
-streaming projects are independent; partner scope remains to be agreed.
+**This repo is a general lab** for studying LLM activations, internal organization
+and compression/pruning. Each research question is one application of it; design
+core code so the next question can reuse it, and keep question-specific logic in
+`experiments/`, `configs/` and project docs.
+Current application: main paper for **ICML 2027 or IJCAI 2027** (venue undecided),
+currently composition under pruning (unconfirmed). Organization→compressibility is
+secondary. UCT collaboration is on hold (not closed); Waikato streaming is
+independent; partner scope not agreed. Venue facts: `docs/research_strategy.md`.
 
 `docs/README.md` routes each question to its owning document and historical versions.
 `docs/code_map.md` locates code. For research design only, use the relevant sections

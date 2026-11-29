@@ -8,11 +8,12 @@ Implementation checkpoint: `0b52d96`; use latest `main` containing this handoff 
 
 ## Objective and present state
 
-Primary goal: ICML 2027. Study knowledge/computation organization and its relation
+Primary goal: main paper, ICML 2027 or IJCAI 2027 (undecided since 2026-11-28;
+see strategy §Venues). Study knowledge/computation organization and its relation
 to selective compression. First candidate: whether constituent skills survive
 pruning while their composition suffers, and whether localized support can explain
 and mitigate that harm at matched cost. This is an unconfirmed hypothesis and
-novelty claim. Organization→compressibility prediction is secondary; planned UCT
+novelty claim. Organization→compressibility prediction is secondary; UCT (on hold)
 and Waikato collaborations are independent and not prerequisites for this pilot.
 
 Phase 1 engineering is complete. Last local offline suite: **282 passed**. No
