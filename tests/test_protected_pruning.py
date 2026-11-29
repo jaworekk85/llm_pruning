@@ -149,8 +149,8 @@ def test_protection_conditions_are_disjoint_matched_and_report_footprints(tiny_m
     selected = ["layer.1.attn.head.0", "layer.0.mlp.group.0"]
     result = protection_conditions(registry, selected, seed=5, repeats=2)
     conditions, footprints = result["conditions"], result["footprints"]
-    assert conditions["baseline"] == [] and conditions["selected"] == selected
-    assert footprints["baseline"]["protected_weight_elements"] == 0
+    assert conditions["unprotected"] == [] and conditions["selected"] == selected
+    assert footprints["unprotected"]["protected_weight_elements"] == 0
     controls = [name for name in conditions if name.startswith(("random_", "layer_cost_matched_"))]
     assert len(controls) == 4
     for name in controls:

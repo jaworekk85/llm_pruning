@@ -10,10 +10,13 @@ components to protect is decided elsewhere (on discovery data only).
 from __future__ import annotations
 
 from collections import defaultdict
+import time
+
+import torch
 
 from .causal_evaluation import build_conditions
 from .components import ComponentRegistry
-from .wanda import ProtectedLines
+from .wanda import ProtectedLines, WandaPruning, model_cost
 
 
 SHARED_KV_POLICIES = {"protect", "ignore"}
@@ -76,9 +79,9 @@ def protected_footprint(registry: ComponentRegistry, lines):
 
 def protection_conditions(registry: ComponentRegistry, selected, *, seed=0, repeats=3,
                           strategies=("random", "layer_cost_matched"), shared_kv="protect"):
-    """Selected protection, unprotected baseline and disjoint random protection controls.
+    """Selected protection, an unprotected condition and disjoint random protection controls.
 
-    ``baseline`` protects nothing (plain Wanda budget). Controls reuse the causal
+    ``unprotected`` protects nothing (plain Wanda zero pattern). Controls reuse the causal
     mask sampler: same component kinds and, for ``layer_cost_matched``, the same
     layers and channel cost. Footprints are reported because shared GQA key/value
     rows can make equally sized selections protect different numbers of weights.
@@ -86,6 +89,7 @@ def protection_conditions(registry: ComponentRegistry, selected, *, seed=0, repe
     conditions, sampling = build_conditions(
         registry, selected, seed=seed, repeats=repeats, strategies=strategies, return_sampling=True,
     )
+    conditions = {"unprotected": conditions.pop("baseline"), **conditions}
     footprints = {}
     for name, components in conditions.items():
         footprint = protected_footprint(registry, component_weight_lines(registry, components, shared_kv=shared_kv))
@@ -93,3 +97,52 @@ def protection_conditions(registry: ComponentRegistry, selected, *, seed=0, repe
                             "protected_weight_elements": footprint["protected_weight_elements"]}
     return {"conditions": conditions, "sampling": sampling, "footprints": footprints,
             "shared_kv": shared_kv, "seed": seed}
+
+
+def _sync(model):
+    device = next(model.parameters()).device
+    if device.type == "cuda":
+        torch.cuda.synchronize(device)
+
+
+def run_protection_conditions(registry: ComponentRegistry, conditions, batches, sparsity, evaluate, *,
+                              shared_kv="protect"):
+    """Prune once per condition at one budget, call ``evaluate(name)``, then restore.
+
+    Every condition uses the same calibration batches and requested sparsity; all
+    are checked to select identical zero counts in every projection (natural zeros
+    in the dense weights may still make nonzero counts differ slightly).
+    ``evaluate`` is task-agnostic and must return a JSON-serializable result.
+    Infeasible protections fail before mutating weights (see ProtectedLines).
+    """
+    if not conditions or not callable(evaluate):
+        raise ValueError("Provide nonempty conditions and an evaluate callable")
+    model = registry.model
+    lines = {name: component_weight_lines(registry, components, shared_kv=shared_kv)
+             for name, components in conditions.items()}
+    batches = list(batches)
+    results = []
+    for name, components in conditions.items():
+        with WandaPruning(model) as pruning:
+            _sync(model)
+            started = time.perf_counter()
+            report = pruning.apply(batches, sparsity, protected=lines[name])
+            _sync(model)
+            pruning_seconds = time.perf_counter() - started
+            cost = model_cost(model, pruning.groups)
+            started = time.perf_counter()
+            result = evaluate(name)
+            _sync(model)
+            evaluation_seconds = time.perf_counter() - started
+        protection = report.get("protection", {})
+        selected_zeros = {item["module"]: item["selected_zero_elements"] for item in report["projections"]}
+        results.append({"condition": name, "selected_zero_elements": selected_zeros, "components": list(components), "requested_sparsity": sparsity,
+                        "protected_weight_elements": protection.get("protected_elements", 0),
+                        "reallocated_elements": protection.get("reallocated_elements", 0),
+                        "cost": cost, "pruning_seconds": pruning_seconds,
+                        "evaluation_seconds": evaluation_seconds, "result": result})
+    if any(item["selected_zero_elements"] != results[0]["selected_zero_elements"] for item in results):
+        raise ValueError("Protection conditions did not select matched per-projection budgets")
+    for item in results:
+        item.pop("selected_zero_elements")
+    return results

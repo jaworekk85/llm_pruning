@@ -37,7 +37,8 @@ Nie mamy jeszcze naukowych wyników z docelowego modelu pretrained.
 | Przycinanie Wandą i porównanie jakości przy różnych budżetach wag | Gotowe w kodzie; wymaga uruchomienia na modelu pretrained |
 | Test kompozycji przed i po przycinaniu, z kontrolami | Gotowe w kodzie; czeka na sprawdzenie kompetencji modelu na GPU |
 | Ochrona wybranych komponentów podczas przycinania (Wanda, ten sam budżet, losowe kontrole) | Gotowe w kodzie jako ogólne narzędzie ([opis](protected_pruning.md)); brak jeszcze skryptu eksperymentu |
-| Wybór komponentów do ochrony dla zadań z odpowiedzią tekstową (np. kompozycji) | Gotowe w kodzie (tylko discovery); brak jeszcze screenu porównującego ochronę z kontrolami |
+| Wybór komponentów do ochrony dla zadań z odpowiedzią tekstową (np. kompozycji) | Gotowe w kodzie (tylko discovery) |
+| Screen porównujący ochronę z Wandą i losowymi kontrolami (kompozycja, validation) | Gotowe w kodzie; czeka na GPU |
 | Pełne eksperymenty wielojęzyczne, strumieniowe i fizyczna kompresja | Kierunki rozwoju; brak kompletnych ścieżek eksperymentalnych |
 
 Dane rozdzielamy na trzy części: **discovery** do wyboru komponentów i kalibracji,

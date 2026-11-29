@@ -99,7 +99,8 @@ engineering checks are complete, but scientific acceptance requires dense model 
 
 Tasks 1–3 need explicit run scope and hardware; no large run has started. Context-supplied
 cases do not locate stored factual knowledge. Numeric-fact imports support a separate
-parametric track. Targeted restoration remains unimplemented.
+parametric track. Matched-cost protection tools and a validation screen exist
+([protected pruning](protected_pruning.md)); targeted restoration remains unimplemented.
 
 ## Collaboration preparation
 
