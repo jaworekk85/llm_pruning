@@ -18,6 +18,16 @@ FAMILIES = ("lookup_lookup", "lookup_add")
 ROLES = ("reference", "changed_target", "changed_distractor", "reordered", "renamed")
 MAX_ITEMS = 16
 MAX_FILLER = 48
+# Question wording. plain_v1 is the original contract; answer_cue_v1 appends an
+# answer-type cue to every variant (composed and B/staged share one cue), so the
+# composed-vs-staged comparison stays matched.
+QUESTION_STYLES = ("plain_v1", "answer_cue_v1")
+ANSWER_CUES = {
+    "lookup_lookup": {"a": "Answer with the code, not its value.",
+                      "b": "Answer with the value, not the code."},
+    "lookup_add": {"a": "Answer with the number of units, not a sum.",
+                   "b": "Answer with the sum, not the number of units."},
+}
 
 
 def solve(case, family):
@@ -53,7 +63,7 @@ def difficulty_label(case):
     return label + f"_{len(case['filler'])}_filler" if case.get("filler") else label
 
 
-def _records(case, family, layout, group, role, split, seed, fixture):
+def _records(case, family, layout, group, role, split, seed, fixture, question_style="plain_v1"):
     intermediate, final = solve(case, family)
     context = render_context(case, family, layout)
     entity = case["target_entity"]
@@ -65,6 +75,12 @@ def _records(case, family, layout, group, role, split, seed, fixture):
         questions = {"a": f"How many units does {entity} hold?",
                      "composed": f"What is {case['addend']} plus the number of units held by {entity}?"}
         b_template = context + f"\nGiven an input of {{intermediate}} units, what is {case['addend']} plus that input?"
+    if question_style == "answer_cue_v1":
+        cues = ANSWER_CUES[family]
+        questions = {"a": f"{questions['a']} {cues['a']}", "composed": f"{questions['composed']} {cues['b']}"}
+        b_template = f"{b_template} {cues['b']}"
+    elif question_style != "plain_v1":
+        raise ValueError(f"Unknown question_style: {question_style}")
     composed = context + "\n" + questions["composed"]
     prompts = {"a": context + "\n" + questions["a"],
                "b": b_template.format(intermediate=intermediate), "composed": composed,
@@ -84,7 +100,8 @@ def _records(case, family, layout, group, role, split, seed, fixture):
                 "benchmark_id": BENCHMARK_ID, "task_family": family, "case_role": role,
                 "template_id": layout, "shared_context": context, "symbolic_case": case,
                 "builder_seed": seed, "carry": family == "lookup_add" and intermediate % 10 + case["addend"] >= 10,
-                "research_limit": "Context use only; no parametric-storage or neural-mechanism claim."})
+                "research_limit": "Context use only; no parametric-storage or neural-mechanism claim.",
+                **({} if question_style == "plain_v1" else {"question_style": question_style})})
 
 
 def filler_records(base_group, digest, case, count):
@@ -101,7 +118,8 @@ def filler_records(base_group, digest, case, count):
 
 
 def build_controlled_benchmark(*, family="lookup_lookup", groups_per_split=128,
-                               seed=2027, namespace="composition_v1", items=4, filler=0, fixture=False):
+                               seed=2027, namespace="composition_v1", items=4, filler=0, fixture=False,
+                               question_style="plain_v1"):
     """Each split/group has its own RNG: expansion preserves old cases and splits.
 
     Five role episodes share a source group; all four static variants use the same
@@ -109,7 +127,9 @@ def build_controlled_benchmark(*, family="lookup_lookup", groups_per_split=128,
 
     Difficulty knobs: ``items`` confusable entities (4..16) and ``filler`` irrelevant
     facts (0..48). A filler level keeps the base case of filler=0 (paired across
-    levels) and filler=k is a prefix of filler=k+1. Defaults reproduce v1 exactly.
+    levels) and filler=k is a prefix of filler=k+1. ``question_style`` changes wording
+    only (same base case, gold and layout; group id gets a style suffix). Defaults
+    reproduce v1 exactly.
     """
     if family not in FAMILIES or type(groups_per_split) is not int or groups_per_split < 1:
         raise ValueError("Known family and positive groups_per_split required")
@@ -117,6 +137,8 @@ def build_controlled_benchmark(*, family="lookup_lookup", groups_per_split=128,
         raise ValueError(f"Nonnegative integer seed and 4..{MAX_ITEMS} items required")
     if type(filler) is not int or not 0 <= filler <= MAX_FILLER:
         raise ValueError(f"filler must be an integer in 0..{MAX_FILLER}")
+    if question_style not in QUESTION_STYLES:
+        raise ValueError(f"question_style must be one of {QUESTION_STYLES}")
     if not isinstance(namespace, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", namespace):
         raise ValueError("Simple explicit namespace required")
     records = []
@@ -124,6 +146,7 @@ def build_controlled_benchmark(*, family="lookup_lookup", groups_per_split=128,
         for i in range(groups_per_split):
             base_group = f"{namespace}.seed{seed}.{family}.items{items}.{split}.{i:06d}"
             group = base_group + (f".filler{filler}" if filler else "")
+            group += "" if question_style == "plain_v1" else f".{question_style}"
             digest = hashlib.sha256(base_group.encode()).hexdigest()
             rng = random.Random(int(digest, 16))
             width = 1 if items <= 10 else 2  # equal-length names; v1 (items<=8) unchanged
@@ -155,7 +178,8 @@ def build_controlled_benchmark(*, family="lookup_lookup", groups_per_split=128,
                                for j, (name, _) in enumerate(case["entities"])}
                     probe["entities"] = [(mapping[name], number) for name, number in probe["entities"]]
                     probe["target_entity"] = mapping[case["target_entity"]]
-                records.extend(_records(probe, family, layout, group, role, split, seed, fixture))
+                records.extend(_records(probe, family, layout, group, role, split, seed, fixture,
+                                        question_style))
     validate_controlled_benchmark(records)
     return records
 
@@ -172,6 +196,9 @@ def validate_controlled_benchmark(records):
         if m.get("template_id") not in {"sentences", "rows"}:
             raise ValueError("Unknown context layout")
         role = m.get("case_role")
+        style = m.get("question_style", "plain_v1")
+        if style not in QUESTION_STYLES or ("question_style" in m and style == "plain_v1"):
+            raise ValueError("Unknown or non-canonical question_style")
         if role not in ROLES or role in groups[m["source_group_id"]]:
             raise ValueError("Invalid or duplicate probe role")
         case = m["symbolic_case"]
@@ -194,10 +221,11 @@ def validate_controlled_benchmark(records):
         expected_context = render_context(case, m["task_family"], m["template_id"])
         intermediate, final = solve(case, m["task_family"])
         canonical = {r.task: r for r in _records(case, m["task_family"], m["template_id"],
-            m["source_group_id"], role, a.split, m["builder_seed"], m["dataset_role"] == "engineering_fixture")}
+            m["source_group_id"], role, a.split, m["builder_seed"], m["dataset_role"] == "engineering_fixture", style)}
         for variant, record in episode.items():
             if any(record.metadata[key] != m[key] for key in
-                   ("benchmark_id", "task_family", "case_role", "symbolic_case", "shared_context", "template_id")):
+                   ("benchmark_id", "task_family", "case_role", "symbolic_case", "shared_context", "template_id")) \
+                    or record.metadata.get("question_style") != m.get("question_style"):
                 raise ValueError("Probe metadata inconsistent within episode")
             if not record.prompt.startswith(expected_context + "\n") or m["shared_context"] != expected_context:
                 raise ValueError("Variants must share exact evidence")

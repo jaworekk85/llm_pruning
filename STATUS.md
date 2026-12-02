@@ -1,4 +1,4 @@
-# Status — 2026-11-28
+# Status — 2026-12-02
 
 Main paper: ICML 2027 or IJCAI 2027 (undecided).
 UCT collaboration on hold (not closed); Waikato independent. See strategy §Venues.
@@ -13,7 +13,7 @@ Other framework tools: `docs/code_map.md`; task design: `docs/composition_benchm
 
 ## Verified
 
-- Last code verification (2026-11-29): 330 tests passed offline on CPU; tiny models only.
+- Last code verification (2026-12-02): 334 tests passed offline on CPU; tiny models only.
 - New generic tool: component-protected Wanda with per-matrix matched budgets and
   random/layer-cost-matched controls, plus discovery-only answer-loss probes that select
   components to protect, and a validation protected-composition screen
@@ -22,16 +22,18 @@ Other framework tools: `docs/code_map.md`; task design: `docs/composition_benchm
   difficulty knobs items/filler (paired levels, v1 bytes unchanged), untested on models.
 - Both preflights passed; first screen uses 8 reference groups plus probes (40 episodes).
 - 7B token audit passed (tokenizer only, rev a09a354; same tokenizer as 3B); competence unvalidated.
-- Documentation cleanup preserves previous versions in Git; code, data and results unchanged.
 
 ## Next task
 
 On the GPU server follow `docs/server_handoff.md`: environment, ignored-data rebuild,
 pin/cache model+tokenizer, then `--baseline-only`. Review dense answers/probes before
 expanding validation or running the pruning grid. No large run without explicit scope.
-Local pilot (RTX 4070 8 GB, 2026-11-29): data rebuilt (LF hashes match), Qwen2.5-3B
-pinned/cached, config `composition_lookup_local3b_8.json` validated; run `--baseline-only`
-when the shared GPU is free. 3B is a pilot, not the target 7–8B model.
+Local 3B dense baseline (2026-12-02, validation, 128 groups, `..._local3b_128.json`):
+A .95, B .97, staged .95, oracle .96, composed .73 -> fails the .90 gate; no pruning run.
+Composed errors mostly stop at the intermediate code (111/155; rows layout 34% vs
+sentences 14%). Discovery, `question_style` plain vs answer_cue_v1: composed .76 vs .79
+(paired 4 vs 8 discordant; noise), staged .97/.98: wording does not close the gap.
+Next: 7B on the server; report the dense gap per model. 3B is a pilot, not the target.
 
 Factual closed-book track (SOCRATES): design only, `docs/factual_composition_design.md`.
 Limits: exploratory uncertainty/point flags; context use ≠ factual storage;

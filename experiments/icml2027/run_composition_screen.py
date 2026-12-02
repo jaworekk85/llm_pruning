@@ -132,6 +132,8 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
     output_dir = results_root / config.experiment_name
     if output_dir.exists():
         raise FileExistsError(f"Results already exist: {output_dir}; use a new experiment_name")
+    if config.split == "discovery" and tuple(config.retained_fractions) != (1.,):
+        raise ValueError("Discovery split is calibration data: evaluate it dense only (--baseline-only)")
     episodes, discovery = preflight(config)
     if not config.fixture_run and config.revision is None:
         raise ValueError("Pin an immutable model revision before a pretrained research run")

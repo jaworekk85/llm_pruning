@@ -45,7 +45,7 @@ class CompositionConfig:
             raise ValueError("experiment_name must be a simple directory name")
         if not isinstance(self.model_name, str) or not self.model_name.strip():
             raise ValueError("model_name required")
-        if self.split not in {"validation", "test"} or self.knowledge_scope not in {"context_supplied", "parametric_recall"}:
+        if self.split not in {"discovery", "validation", "test"} or self.knowledge_scope not in {"context_supplied", "parametric_recall"}:
             raise ValueError("Invalid evaluation split/knowledge_scope")
         if self.prompt_policy not in {"plain_short_v1", "tokenizer_chat_v1"} or self.dtype not in {"auto", "float32", "float16", "bfloat16"}:
             raise ValueError("Invalid prompt policy/dtype")

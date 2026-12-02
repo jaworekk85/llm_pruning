@@ -127,6 +127,9 @@ are a competence/runtime check, not evidence of the hypothesis or adequate power
   result directory. A failed run must retain its manifest; do not replace artifacts.
 - If dense answers/probes are poor, inspect validation examples and revise prompts,
   task difficulty or model before pruning. Do not cherry-pick cases after pruning.
+  Local 3B (2026-12-02) failed composed (.73); compare `question_style` plain vs
+  `answer_cue_v1` on discovery `--baseline-only` first, as in the local
+  `composition_lookup_local3b_disc128_*.json` configs (design doc, dense result).
 - If usable, prepare a fresh validation config/name with 128 source groups and run
   `--baseline-only` to assess competence across layouts/positions and probe roles.
   Candidate A/B/composed threshold is .90, alongside low malformed rates and correct

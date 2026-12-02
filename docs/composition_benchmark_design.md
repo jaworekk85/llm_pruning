@@ -147,6 +147,26 @@ fixed 4096-token budget covers only about three long prompts. Depth above two st
 is not implemented: it needs a K-stage linked contract (staged chain, Z definition)
 rather than another generator option. Higher difficulty is not validated on any model.
 
+## First dense result and question wording (2026-12-02)
+
+Qwen2.5-3B (local pilot), validation, 128 reference groups, `plain_v1`: A .95,
+B .97, staged .95, oracle .96, composed .73 (rows 34% wrong, sentences 14%).
+Composed errors mostly return the intermediate code (111/155); A errors overshoot
+to the value. The gate fails; no pruning was run. A dense composed-vs-staged gap
+is itself a reportable property of a model, separate from pruning damage.
+
+Generator option `question_style` (wording only; same cases, gold and layout;
+group ID gains a style suffix; default `plain_v1` keeps v1 bytes):
+`answer_cue_v1` appends an answer-type cue, e.g. "Answer with the value, not the
+code." Composed and B/staged share one cue, so staged-vs-composed stays matched.
+Validation has been seen, so styles are compared on discovery only (dense only;
+the screen refuses pruned evaluation on discovery); validation then confirms the
+chosen style once. Discovery result (3B, 128 groups): composed .76 plain vs .79
+cued (paired discordant 4 vs 8), staged .97 vs .98, intermediate-code errors 21 vs
+15 of 31/27. The cue does not close the gap, so wording is not the main cause.
+Plan: 7B on the server (both styles, discovery first); report the dense gap per
+model and style alongside any pruning result.
+
 ## Acceptance gate and later factual track
 
 On discovery/validation, first run the dense model: start with eight groups, then

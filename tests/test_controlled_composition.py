@@ -217,3 +217,43 @@ def test_filler_audit_rejects_lures_and_inconsistent_blocks(problem):
     tampered = [fresh[r.task] if r.metadata['episode_id'] == episode else r for r in records]
     with pytest.raises(ValueError):
         validate_controlled_benchmark(tampered)
+
+
+@pytest.mark.parametrize('family', ['lookup_lookup', 'lookup_add'])
+def test_answer_cue_style_changes_wording_only_and_matches_staged_cue(family):
+    from experiments.icml2027.controlled_composition import ANSWER_CUES
+    plain = validate_controlled_benchmark(build_controlled_benchmark(family=family, groups_per_split=2))
+    cued = validate_controlled_benchmark(build_controlled_benchmark(
+        family=family, groups_per_split=2, question_style='answer_cue_v1'))
+    cues = ANSWER_CUES[family]
+    assert len(plain) == len(cued)
+    for episode in plain.values():
+        m = episode['a'].metadata
+        c = cued[f"{m['source_group_id']}.answer_cue_v1.{m['case_role']}"]
+        assert c['a'].metadata['symbolic_case'] == m['symbolic_case']
+        assert all(c[v].target == episode[v].target for v in episode)
+        assert c['a'].prompt == episode['a'].prompt + ' ' + cues['a']
+        assert c['composed'].prompt == episode['composed'].prompt + ' ' + cues['b']
+        assert c['b'].prompt == episode['b'].prompt + ' ' + cues['b']
+        assert c['a'].metadata['staged_b_template'].endswith(' ' + cues['b'])
+        assert c['oracle'].prompt.startswith(c['composed'].prompt + '\n')
+        assert c['a'].metadata['question_style'] == 'answer_cue_v1'
+        assert 'question_style' not in m
+    with pytest.raises(ValueError):
+        build_controlled_benchmark(groups_per_split=1, question_style='unknown')
+
+
+def test_validator_rejects_mixed_question_styles_within_episode():
+    records = build_controlled_benchmark(groups_per_split=1, question_style='answer_cue_v1')
+    episode = records[0].metadata['episode_id']
+    tampered = [replace(r, metadata={k: v for k, v in r.metadata.items() if k != 'question_style'})
+                if r.metadata['episode_id'] == episode and r.task == 'b' else r for r in records]
+    with pytest.raises(ValueError):
+        validate_controlled_benchmark(tampered)
+
+
+def test_discovery_split_is_dense_baseline_only(tmp_path, tiny_loaded):
+    config = replace(config_for(tmp_path), split='discovery')
+    with pytest.raises(ValueError, match='dense only'):
+        run_screen(config, tmp_path / 'results')
+    assert not (tmp_path / 'results').exists()
