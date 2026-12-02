@@ -133,3 +133,23 @@ support may be diffuse. (4) Still apparently open in pretrained pruned LLMs:
 decomposing the reasoning loss into constituent vs composition loss on the same
 items with staged/oracle controls. This diagnosis now carries more of the paper;
 protection becomes the mechanism/mitigation test, not the sole claim.
+
+Forward citations (Semantic Scholar/OpenAlex, 2 Dec 2026; abstracts only unless noted).
+PRISM (Discover Computing, 6 Oct 2026) has no indexed citations. Citers of Through a
+Compressed Lens, UniComp, Circuit Claims, CircuitLoRA, CoAx and Circuit Compositions
+add four relevant items:
+- [Capabilities fail in a shared order](https://arxiv.org/abs/2611.11695) (Nov 2026):
+  8 models, 7 compression/perturbation methods; intact answer margin, answer frequency
+  and format predict which short-answer tasks/facts fail first. **Confound for us:**
+  composed items have lower dense accuracy/margin, so extra composed damage must be
+  shown beyond a dense-margin prediction (margin-matched or margin-adjusted analysis).
+- [ACE-Compression](https://arxiv.org/abs/2610.27913) (Oct 2026): ability-centric
+  evaluation, 35+ checkpoints; "context-dependent abilities become fragile". Occupies
+  the generic "benchmarks hide which abilities die" framing, not constituent-vs-composed.
+- [When Bigger Becomes Brittle](https://arxiv.org/abs/2611.07891) (Nov 2026): exact
+  decomposition of head-ablation loss into compensated vs output-reaching parts for
+  in-context retrieval heads; small models compensate more. Relevant to our backup
+  support and to 3B-vs-7B differences.
+- [Selective Circuit Preservation](https://doi.org/10.1145/3805696.3847134) (JCDL 2026
+  doctoral consortium): proposal to localize capability circuits and protect them
+  during quantization; no results yet. Same direction, signals competition.
