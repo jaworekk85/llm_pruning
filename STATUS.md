@@ -20,7 +20,6 @@ Other framework tools: `docs/code_map.md`; task design: `docs/composition_benchm
   (`docs/protected_pruning.md`). None has run on a pretrained model.
 - Lookup→lookup / lookup→add: 128 source groups/split each, 7680 records/family; new
   difficulty knobs items/filler (paired levels, v1 bytes unchanged), untested on models.
-- Both preflights passed; first screen uses 8 reference groups plus probes (40 episodes).
 - 7B token audit passed (tokenizer only, rev a09a354; same tokenizer as 3B); competence unvalidated.
 
 ## Next task
@@ -34,6 +33,7 @@ Composed errors mostly stop at the intermediate code (111/155; rows layout 34% v
 sentences 14%). Discovery, `question_style` plain vs answer_cue_v1: composed .76 vs .79
 (paired 4 vs 8 discordant; noise), staged .97/.98: wording does not close the gap.
 Next: 7B on the server; report the dense gap per model. 3B is a pilot, not the target.
+Novelty refresh 2026-12-02: required dense answer-margin control, plan only (validation plan).
 
 Factual closed-book track (SOCRATES): design only, `docs/factual_composition_design.md`.
 Limits: exploratory uncertainty/point flags; context use ≠ factual storage;

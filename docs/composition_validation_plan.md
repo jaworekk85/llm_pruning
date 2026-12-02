@@ -31,6 +31,36 @@ test. Bootstrap intervals can have zero width when the pilot shows no variation;
 that does not prove zero population damage. In that case use a justified finite-
 sample bound or exact discrete analysis rather than claiming equivalence.
 
+## Dense answer-margin control (added 2026-12-02; not implemented)
+
+Compression removes low-margin answers first: intact answer margin, answer frequency
+and format predict which short answers fail ([shared failure order](https://arxiv.org/abs/2611.11695);
+see the novelty review refresh). Composed items are weaker in the dense model (3B
+discovery: composed .76 vs A/B/staged ≥.97), so a positive Z can arise without any
+composition-specific loss. Frequency and format are matched by design: composed and
+B share the same gold two-digit value and answer format. Margin is not matched.
+
+Margin, per record, dense model, teacher-forced: m = log p(gold) − max log p(c) over
+the closed candidate set of all two-digit numbers in the shared context (codes,
+values, filler), each scored as a full answer string under the frozen prompt policy.
+Staged and composed are chains, so compare composed with the weaker link:
+m_chain = min(m_A, m_B). Secondary readout: gold NLL alone (`answer_nll`).
+
+Pre-specify both analyses on validation, before test, with source-group resampling:
+1. Margin-matched contrast: bin records by dense margin (fixed quantile edges from
+   validation); within bins compare composed damage with weaker-link constituent
+   damage; average with fixed bin weights; report the margin overlap achieved.
+2. Margin-adjusted model: logistic regression of pruned correctness on dense margin
+   and a composed indicator, cluster bootstrap by source group; the composed
+   coefficient is the extra effect beyond margin.
+
+Interpretation: if extra composed damage disappears after adjustment, report it as
+a margin effect, not composition loss. If margins barely overlap, the design cannot
+separate the two; raise constituent difficulty (`items`, `filler`) or choose a model
+or level where composed dense margins overlap constituents. Implementation needed:
+dense candidate scoring per record (reuses answer-likelihood code; about ten
+candidate strings per record) and the two analyses, with tests on tiny models.
+
 ## Offline size scenarios
 
 Reproduce with a fresh output directory:
