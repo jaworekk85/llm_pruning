@@ -28,6 +28,7 @@ Routine fixes do not require the spec, strategy or literature audit.
 
 1. Framework, not hypothesis: do not hard-code localization or component assumptions.
 2. Reusable modules over project hacks; generalize when a second use case needs it.
+   `tests/test_lab_boundaries.py` fails if `src/` imports `experiments/` or names a project.
 3. Separate discovery / validation / test; never select and claim on the same split.
 4. Activation ≠ causal importance ≠ compressibility. Seed/demo tests are not science.
 5. Every run writes `results/<name>/manifest.json` (commit/config/model revision/seed/versions)

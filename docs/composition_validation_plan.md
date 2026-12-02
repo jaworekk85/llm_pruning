@@ -31,7 +31,7 @@ test. Bootstrap intervals can have zero width when the pilot shows no variation;
 that does not prove zero population damage. In that case use a justified finite-
 sample bound or exact discrete analysis rather than claiming equivalence.
 
-## Dense answer-margin control (added 2026-12-02; not implemented)
+## Dense answer-margin control (added 2026-12-02; implemented, not yet run on a model)
 
 Compression removes low-margin answers first: intact answer margin, answer frequency
 and format predict which short answers fail ([shared failure order](https://arxiv.org/abs/2611.11695);
@@ -57,9 +57,17 @@ Pre-specify both analyses on validation, before test, with source-group resampli
 Interpretation: if extra composed damage disappears after adjustment, report it as
 a margin effect, not composition loss. If margins barely overlap, the design cannot
 separate the two; raise constituent difficulty (`items`, `filler`) or choose a model
-or level where composed dense margins overlap constituents. Implementation needed:
-dense candidate scoring per record (reuses answer-likelihood code; about ten
-candidate strings per record) and the two analyses, with tests on tiny models.
+or level where composed dense margins overlap constituents.
+
+Tools: `compute_composition_margins.py --config <screen config>` (dense, GPU; same
+cohort as the screen; candidates: every number rendered in the context, plus
+count+addend sums for addition; 5–7 per lookup record) and
+`analyze_composition_margins.py --margins <dir> --screen <dir>` (CPU; checks the
+same dataset/model/split/prompt policy; per pruned condition raw, matched and
+adjusted contrasts with source-group bootstrap). Edges derived from the data are
+exploratory; freeze them by passing `--edges-from <validation analysis.json>`.
+Margins are cheap (one teacher-forced pass per candidate); the 3B validation cohort
+needs about 3,000 scored strings.
 
 ## Offline size scenarios
 

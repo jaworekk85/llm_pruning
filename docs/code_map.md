@@ -31,6 +31,7 @@ Read the named module for a task; avoid opening datasets/results wholesale.
 | `answer_probes.py` | Teacher-forced gold-answer NLL, single-component short-answer causal probes, cluster-weighted target-vs-reference rankings and top-k selection. See `docs/protected_pruning.md`. |
 | `compression_frontier.py` | Prompt-only discovery calibration and held-out per-value/non-target/explicit-core quality at fixed independent pruning budgets. |
 | `organization_diagnostics.py` | Discovery-only activation/causal vectors, concentration, overlap and repeated-run stability with coverage and signed-score preservation. |
+| `answer_margins.py`, `margin_analysis.py` | Closed-set teacher-forced answer margins (gold vs best alternative); margin-matched and margin-adjusted (ridge logistic) damage contrasts with cluster bootstrap. See `docs/composition_validation_plan.md`. |
 | `token_audit.py` | Tokenizer-only audit of short-answer prompts: exact formatted lengths per group, context fit with reserved generation tokens, answer-boundary merges and multi-character answer tokens. |
 | `short_answers.py` | Strict integer parsing, plain/native prompt formatting, greedy generation with left-padding/context guards. |
 | `linked_tasks.py` | Linked QA metadata on `PromptRecord`, full source/fact/episode split audit, staged inputs and decisions. |
@@ -44,6 +45,7 @@ Read the named module for a task; avoid opening datasets/results wholesale.
 | `icml2027/build_composition_data.py`, `composition_data.py` | Deterministic context-supplied data or numeric-fact import; split source groups before variants; fresh manifests. |
 | `icml2027/build_controlled_composition.py`, `controlled_composition.py` | Research feasibility candidate: shared-evidence lookup→lookup / lookup→addition, executable labels, complete paired probes, expansion preserving splits; difficulty knobs `items` (confusable entities) and `filler` (lure-free irrelevant facts); wording `question_style`. See `docs/composition_benchmark_design.md`. |
 | `icml2027/composition_controls.py` | Reference-only primary estimates and separate behavioral sensitivity/invariance probe readouts. |
+| `icml2027/compute_composition_margins.py`, `analyze_composition_margins.py` | Dense answer margins for the screen cohort (GPU) and the margin-controlled composed-vs-staged analysis of a finished screen (CPU). |
 | `icml2027/probe_composition_components.py` | Discovery-only component answer-loss probes on linked tasks; ranking and `selection.json` for protected pruning; `--validate-only`. |
 | `icml2027/run_protected_composition_screen.py` | Validation screen of plain vs selected vs matched random protection at each Wanda budget; selection provenance checks; `--validate-only`. |
 | `icml2027/audit_composition_tokens.py` | Tokenizer/config-only audit of a composition dataset for a pinned model (static + gold-staged prompts, calibration token pools); `--model-name/--revision/--dataset-path` overrides. |

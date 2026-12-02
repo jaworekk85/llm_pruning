@@ -13,7 +13,7 @@ Other framework tools: `docs/code_map.md`; task design: `docs/composition_benchm
 
 ## Verified
 
-- Last code verification (2026-12-02): 334 tests passed offline on CPU; tiny models only.
+- Last code verification (2026-12-02): 341 tests passed offline on CPU; tiny models only.
 - New generic tool: component-protected Wanda with per-matrix matched budgets and
   random/layer-cost-matched controls, plus discovery-only answer-loss probes that select
   components to protect, and a validation protected-composition screen
@@ -33,7 +33,7 @@ Composed errors mostly stop at the intermediate code (111/155; rows layout 34% v
 sentences 14%). Discovery, `question_style` plain vs answer_cue_v1: composed .76 vs .79
 (paired 4 vs 8 discordant; noise), staged .97/.98: wording does not close the gap.
 Next: 7B on the server; report the dense gap per model. 3B is a pilot, not the target.
-Novelty refresh 2026-12-02: required dense answer-margin control, plan only (validation plan).
+Novelty refresh 2026-12-02: dense answer-margin control required; tools implemented, unrun.
 
 Factual closed-book track (SOCRATES): design only, `docs/factual_composition_design.md`.
 Limits: exploratory uncertainty/point flags; context use ≠ factual storage;
