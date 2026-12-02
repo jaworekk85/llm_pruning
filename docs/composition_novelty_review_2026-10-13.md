@@ -102,3 +102,34 @@ method/results checks of the three abstract-only neighbors; full supplementary
 pruning/correction protocols; source-code reproduction where the exact claim
 depends on an implementation detail. OpenReview blocked CircuitLoRA's PDF, but
 its v2 arXiv methods and composition results were accessible and read.
+
+## Refresh, 2 Dec 2026
+
+Seven searches (pruning/compression × composition, multi-hop, circuits, calibration)
+plus partial reads (abstract, method, main tables; HTML often truncated, appendices
+mostly unread) of six papers. Not a full forward-citation search; PRISM's citing
+work was not found by web search.
+
+| Work (read depth) | What it adds to the occupied space |
+|---|---|
+| [UniComp](https://arxiv.org/abs/2602.09130), EMNLP 2026 main (abstract, method, summary of results) | Llama-3.1-8B/Qwen2.5-7B, Wanda/SparseGPT 50%: knowledge kept (Wanda 84%) but reasoning lost (40%; GSM8K 76.8→19.5). Pruning only attention or only MLP also collapses reasoning. Reasoning-centric calibration recovers much (GSM8K 36.9→55). Aggregate benchmarks only. |
+| [Reasoning-Aware Compression](https://arxiv.org/abs/2609.05512), Aug 2026, under review (≈60% of HTML) | R1-distill 7–8B, NF4 quantization; per-module perturbation ranks (layer, projection) pairs; top-K kept FP16 vs random/bottom-K. Gains mostly on one task; n=30 per cell; aggregate benchmarks. |
+| [Causal Attribution Pruning](https://arxiv.org/html/2606.19350v1), Apr 2026 (most of HTML) | Head-masking loss increase scales Wanda scores; Llama-3-8B/Mistral-7B; mixed gains vs Wanda, collapse at 50%; no random controls; aggregate GSM8K/StrategyQA/ARC. |
+| [What Survives… Recursive Reasoner](https://arxiv.org/html/2606.26488), Sep 2026 | Tiny (5–7M) puzzle models: compression "preserves local prediction but destroys global reasoning" on the same items; fragile module located, per-channel calibration fixes it. Not pretrained LLMs. |
+| [When Skills Fail to Compose](https://arxiv.org/abs/2611.34398), 25 Nov 2026 (≈15% of HTML) | Soft-prompt skills: one-call A→B ≤7.6% vs two-call 88–100% on the same inputs. No compression. Analogue of our dense 3B gap. |
+| [Through a Compressed Lens](https://aclanthology.org/2026.trustnlp-main.2/) | Now published (TrustNLP 2026 workshop); conclusions as above. |
+
+Mechanistic priors: in-context two-hop via sparse bridge-resolving heads
+([2506.16975](https://arxiv.org/abs/2506.16975)); in-context two-hop as induction
+generalization ([2502.13913](https://arxiv.org/abs/2502.13913)).
+
+Updated verdict. (1) "Pruning hurts multi-step reasoning more than knowledge" is now
+established at scale; it is background, not a contribution. (2) Protecting causally
+ranked components under compression is claimed by weak preprints; "first" is gone,
+a rigorous matched-cost, transfer-tested version remains possible. (3) Reasoning-centric
+calibration is a strong published baseline: our `composed`/`mixed` calibration modes
+are mandatory comparators, and UniComp's attention-only/MLP-only result warns that
+support may be diffuse. (4) Still apparently open in pretrained pruned LLMs:
+decomposing the reasoning loss into constituent vs composition loss on the same
+items with staged/oracle controls. This diagnosis now carries more of the paper;
+protection becomes the mechanism/mitigation test, not the sole claim.
