@@ -35,6 +35,6 @@ Novelty refresh 2026-12-02: dense answer-margin control required; tools implemen
 
 Factual closed-book track (SOCRATES): design only, `docs/factual_composition_design.md`.
 ICCV side (Qwen2-VL-2B, validation, exploratory): language-decoder compression (Wanda, magnitude,
-RTN 3-bit) cuts conjunction d', shifts to "yes"; constituents, vision tower flat. `docs/projects/iccv2027.md`.
+RTN 3-bit) cuts conjunction d'; real-image pairs: small, only RTN binding-specific. `docs/projects/iccv2027.md`.
 Limits: exploratory uncertainty/point flags; context use ≠ factual storage;
 masks ≠ physical compression; targeted restoration and confirmation analysis pending.

@@ -136,3 +136,38 @@ def vision_answer_margins(loaded, images, questions, golds, alternatives, *, bat
         results.append({"gold_logprob": gold_score, "best_alternative": flat_answers[start + 1 + best],
                         "best_alternative_logprob": alt_scores[best], "margin": gold_score - alt_scores[best]})
     return results
+
+
+@torch.inference_mode()
+def next_token_logprobs(loaded, images, questions, candidates, *, batch_size=8):
+    """Log-probability of each single-token candidate answer right after each prompt.
+
+    One forward pass per prompt (left padding, last position only). Equals
+    ``score_vision_answers`` for one-token answers; every candidate must be exactly one
+    token appended to the prompt (checked on the first prompt), otherwise refused.
+    Returns one {candidate: logprob} dict per question, in input order.
+    """
+    _check(loaded, images, questions, batch_size)
+    candidates = list(candidates)
+    if not candidates or len(set(candidates)) != len(candidates):
+        raise ValueError("Candidates must be nonempty and unique")
+    prompt = format_vision_prompt(loaded.processor, questions[0])
+    alone = _encode(loaded, [prompt], [images[0]], "right")["input_ids"][0]
+    ids = []
+    for candidate in candidates:
+        full = _encode(loaded, [prompt + candidate], [images[0]], "right")["input_ids"][0]
+        if len(full) != len(alone) + 1 or not torch.equal(full[:-1], alone):
+            raise ValueError(f"Candidate is not a single appended token: {candidate!r}")
+        ids.append(int(full[-1]))
+    index = torch.tensor(ids, device=loaded.device)
+    results = []
+    for start in range(0, len(questions), batch_size):
+        texts = [format_vision_prompt(loaded.processor, q) for q in questions[start:start + batch_size]]
+        batch = _encode(loaded, texts, images[start:start + batch_size], "left")
+        # Left padding puts every prompt's last token at -1; keep only that position's logits.
+        logits = loaded.model(**batch, use_cache=False, logits_to_keep=1).logits[:, -1].float()
+        chosen = torch.log_softmax(logits, dim=-1)[:, index].double().cpu()
+        if not torch.isfinite(chosen).all():
+            raise ValueError("Non-finite next-token log-probability")
+        results.extend({c: float(v) for c, v in zip(candidates, row)} for row in chosen)
+    return results

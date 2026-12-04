@@ -133,3 +133,19 @@ def test_shared_layout_needs_binding_for_colour_query():
         assert shapes.count(target["shape"]) == 1 and colours.count(target["color"]) >= 2
         assert g["conjunction_lure"]["probe"]["color"] != target["color"] and g["conjunction_lure"]["answer"] == "no"
     assert len({len(set(o["shape"] for o in g["shape_present"]["scene"]["objects"])) for g in groups.values()}) > 1
+
+
+def test_next_token_logprobs_match_teacher_forced_scores(tiny_vlm):
+    from llm_pruning.vision_language import next_token_logprobs
+
+    images = [render_scene(Scene(112, 112, (SceneObject("circle", c, 40, 40, 30),))) for c in ("red", "blue", "green")]
+    questions = ["Is it red?", "Does the caption 'a small blue circle on grey' fit? Answer yes or no.", "Hm?"]
+    together = next_token_logprobs(tiny_vlm, images, questions, ["Y", "N"], batch_size=3)
+    alone = [next_token_logprobs(tiny_vlm, [i], [q], ["Y", "N"])[0] for i, q in zip(images, questions)]
+    for t, a in zip(together, alone):
+        assert t == pytest.approx(a, abs=1e-4)
+    forced = score_vision_answers(tiny_vlm, images, questions, ["N"] * 3, batch_size=3)
+    assert [t["N"] for t in together] == pytest.approx(forced, abs=1e-4)
+    for bad in (["Y", "Y"], ["Yes"], []):
+        with pytest.raises(ValueError):
+            next_token_logprobs(tiny_vlm, images[:1], questions[:1], bad)
