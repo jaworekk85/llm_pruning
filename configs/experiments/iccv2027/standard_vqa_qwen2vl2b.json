@@ -1,0 +1,22 @@
+{
+  "name": "standard_vqa_qwen2vl2b_pope500_gqa500_001",
+  "binding_dataset_path": "results/binding_scenes_v2/records.jsonl",
+  "model_name": "Qwen/Qwen2-VL-2B-Instruct",
+  "revision": "1860c46f12b7449d0f5b426a7474ab715342bc65",
+  "compressions": [
+    {"method": "wanda", "level": 0.7, "scope": "language"},
+    {"method": "wanda", "level": 0.5, "scope": "language"},
+    {"method": "magnitude", "level": 0.5, "scope": "language"},
+    {"method": "rtn", "level": 3, "scope": "language"}
+  ],
+  "pope_items": 500,
+  "gqa_items": 500,
+  "max_side": 448,
+  "calibration_groups": 16,
+  "calibration_batch_size": 4,
+  "batch_size": 8,
+  "max_new_tokens": 10,
+  "dtype": "auto",
+  "local_files_only": true,
+  "seed": 2027
+}
