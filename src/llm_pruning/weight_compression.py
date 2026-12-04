@@ -11,6 +11,9 @@
   error on calibration inputs (alpha = 0 is plain RTN). Inputs come from the unquantized
   model block by block, as in AWQ. Simplified: per-projection scales (AWQ shares them across
   projections reading the same input, to fuse into the preceding norm) and no clipping search.
+* ``MatchedNoise``: control for quantization. Gaussian noise whose L2 norm in every
+  (row, input group) block equals that block's RTN error at the same bit width: the same
+  error magnitudes as RTN, random direction.
 
 All act on ``projection_layers(model, part)`` (same parts as ``WandaPruning``), keep CPU
 backups and restore the original weights when the context exits, even on failure.
@@ -206,4 +209,40 @@ class ActivationAwareQuantization(_ReversibleWeights):
                        "max_rows": max_rows, "storage_format": "dense_dequantized", "projections": report,
                        "mean_error_ratio_vs_rtn": sum(p["output_error"] / max(p["rtn_output_error"], 1e-30)
                                                       for p in report) / len(report)}
+        return self.report
+
+
+def matched_noise(weight, bits, group_size, generator):
+    """Weight plus Gaussian noise matching the RTN error norm of each (row, input group) block."""
+    w = weight.detach().float()
+    error = (quantize_rtn(w, bits, group_size) - w).reshape(w.shape[0], -1, group_size)
+    noise = torch.randn(error.shape, generator=generator, dtype=torch.float32).to(w.device)
+    target = error.norm(dim=-1, keepdim=True)
+    noise = noise * (target / noise.norm(dim=-1, keepdim=True).clamp_min(1e-12))
+    return (w + noise.reshape(w.shape)).to(weight.dtype)
+
+
+class MatchedNoise(_ReversibleWeights):
+    method = "rtn_matched_gaussian_noise_v1"
+
+    @torch.no_grad()
+    def apply(self, bits, group_size=128, *, seed=0):
+        quantize_rtn(torch.zeros(1, group_size), bits, group_size)  # Validate before mutation.
+        if type(seed) is not int:
+            raise ValueError("seed must be an integer")
+        for group in self.groups:
+            for name, module in group.items():
+                if module.in_features % group_size:
+                    raise ValueError(f"group_size {group_size} does not divide {name} input width {module.in_features}")
+        self._start()
+        generator = torch.Generator().manual_seed(seed)
+        report = []
+        for name, module in self._modules():
+            original = module.weight.detach().float().clone()
+            module.weight.copy_(matched_noise(module.weight, bits, group_size, generator))
+            error = (module.weight.float() - original).norm() / original.norm().clamp_min(1e-12)
+            report.append({"module": name, "relative_frobenius_error": float(error)})
+            del original
+        self.report = {"method": self.method, "part": self.part, "matched_bits": bits, "group_size": group_size,
+                       "seed": seed, "projections": report}
         return self.report

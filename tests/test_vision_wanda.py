@@ -204,3 +204,37 @@ def test_awq_never_worse_than_rtn_on_calibration_and_restores(tiny_vlm, part):
     with pytest.raises(ValueError):
         with ActivationAwareQuantization(model, part) as awq:
             awq.apply([batch], 3, group_size=7)
+
+
+def test_matched_noise_copies_rtn_error_norms_with_random_direction(tiny_vlm):
+    from llm_pruning.weight_compression import MatchedNoise, matched_noise
+
+    weight = torch.randn(4, 32)
+    gen = lambda seed: torch.Generator().manual_seed(seed)
+    noisy = matched_noise(weight, 3, 16, gen(0))
+    rtn_error = (quantize_rtn(weight, 3, 16) - weight).reshape(4, 2, 16).norm(dim=-1)
+    assert (noisy - weight).reshape(4, 2, 16).norm(dim=-1) == pytest.approx(rtn_error, rel=1e-4)
+    assert torch.equal(noisy, matched_noise(weight, 3, 16, gen(0)))
+    assert not torch.allclose(noisy, matched_noise(weight, 3, 16, gen(1)))
+    assert not torch.allclose(noisy, quantize_rtn(weight, 3, 16))
+    model = tiny_vlm.model
+    before = _linear_weights(model, "")
+    with MatchedNoise(model, "language") as noise:
+        report = noise.apply(3, group_size=16, seed=2)
+        assert report["seed"] == 2 and all(p["relative_frobenius_error"] > 0 for p in report["projections"])
+    assert all(torch.equal(m.weight, before[n]) for n, m in model.named_modules() if isinstance(m, torch.nn.Linear))
+
+
+def test_noise_specs_need_seeds_and_get_distinct_names(tmp_path):
+    from experiments.iccv2027.build_binding_scenes import build_dataset
+    from experiments.iccv2027.run_binding_screen import BindingScreenConfig, condition_name
+
+    path = build_dataset(tmp_path / "data", groups_per_split=1)
+    specs = [{"method": "noise", "level": 3, "scope": "language", "seed": s} for s in (0, 1)]
+    config = BindingScreenConfig("n", str(path), "m", compressions=specs)
+    assert [condition_name(s) for s in config.compressions] == ["noise_w3_s0", "noise_w3_s1"]
+    for bad in ([{"method": "noise", "level": 3, "scope": "language"}],
+                [{"method": "rtn", "level": 3, "scope": "language", "seed": 0}],
+                [{"method": "noise", "level": 3, "scope": "language", "seed": "a"}]):
+        with pytest.raises(ValueError):
+            BindingScreenConfig("x", str(path), "m", compressions=bad)

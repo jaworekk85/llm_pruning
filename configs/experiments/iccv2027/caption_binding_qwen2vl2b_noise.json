@@ -1,0 +1,64 @@
+{
+  "name": "caption_binding_qwen2vl2b_noise_003",
+  "binding_dataset_path": "results/binding_scenes_v2/records.jsonl",
+  "model_name": "Qwen/Qwen2-VL-2B-Instruct",
+  "revision": "1860c46f12b7449d0f5b426a7474ab715342bc65",
+  "sources": [
+    {
+      "source": "sugarcrepe_swap_att",
+      "family": "binding",
+      "format": "sugarcrepe",
+      "n": 666,
+      "repo": "HuggingFaceM4/SugarCrepe_swap_att",
+      "revision": "1c6e96d83ccac5e47cebf55586dbb4a10067575f",
+      "file": "data/test-00000-of-00001-a44553848a4ede30.parquet"
+    },
+    {
+      "source": "aro_vg_attribution",
+      "family": "binding",
+      "format": "aro",
+      "n": 600,
+      "repo": "gowitheflow/ARO-Visual-Attribution",
+      "revision": "18f7e01358d91df599d723f00e16a18640e19398",
+      "file": "data/test-00000-of-00008.parquet"
+    },
+    {
+      "source": "sugarcrepe_replace_att",
+      "family": "control",
+      "format": "sugarcrepe",
+      "n": 600,
+      "repo": "HuggingFaceM4/SugarCrepe_replace_att",
+      "revision": "e9c00ca14c706c43a44a86ca81737ec056743154",
+      "file": "data/test-00000-of-00001-4d05278d5c7da7d3.parquet"
+    }
+  ],
+  "compressions": [
+    {
+      "method": "noise",
+      "level": 3,
+      "scope": "language",
+      "seed": 0
+    },
+    {
+      "method": "noise",
+      "level": 3,
+      "scope": "language",
+      "seed": 1
+    },
+    {
+      "method": "noise",
+      "level": 3,
+      "scope": "language",
+      "seed": 2
+    }
+  ],
+  "local_data_root": "results/external_data",
+  "max_side": 448,
+  "calibration_groups": 16,
+  "calibration_batch_size": 4,
+  "batch_size": 4,
+  "bootstrap_samples": 1000,
+  "dtype": "auto",
+  "local_files_only": true,
+  "seed": 2027
+}

@@ -42,10 +42,10 @@ from llm_pruning.run_artifacts import RunArtifacts, file_fingerprint
 from llm_pruning.vision_language import (format_vision_prompt, generate_vision_answers, load_vision_model,
                                          vision_answer_margins)
 from llm_pruning.wanda import PARTS, WandaPruning, model_cost
-from llm_pruning.weight_compression import ActivationAwareQuantization, MagnitudePruning, RoundToNearest
+from llm_pruning.weight_compression import ActivationAwareQuantization, MagnitudePruning, MatchedNoise, RoundToNearest
 
-METHODS = ("wanda", "magnitude", "rtn", "awq")
-QUANTIZERS = ("rtn", "awq")  # level = bits
+METHODS = ("wanda", "magnitude", "rtn", "awq", "noise")
+QUANTIZERS = ("rtn", "awq", "noise")  # level = bits (noise: RTN-matched at those bits)
 CALIBRATED = ("wanda", "awq")  # need calibration batches
 FIELDS = ["condition", "method", "scope", "level", "retained_fraction", "id", "source_group_id", "variant", "probe_kind", "n_objects", "gold",
           "raw_answer", "parsed", "correct", "dense_margin"]
@@ -92,8 +92,11 @@ class BindingScreenConfig:
                 raise ValueError("Give either retained_fractions (Wanda only) or compressions, not both")
             specs = [dict(c) for c in self.compressions]
         for spec in specs:
-            if set(spec) != {"method", "level", "scope"} or spec["method"] not in METHODS or spec["scope"] not in PARTS:
-                raise ValueError(f"Bad compression spec: {spec}")
+            keys = {"method", "level", "scope"} | ({"seed"} if spec.get("method") == "noise" else set())
+            if set(spec) != keys or spec["method"] not in METHODS or spec["scope"] not in PARTS:
+                raise ValueError(f"Bad compression spec (noise also needs an integer seed): {spec}")
+            if spec["method"] == "noise" and type(spec["seed"]) is not int:
+                raise ValueError("Noise seed must be an integer")
             if spec["method"] in QUANTIZERS and (type(spec["level"]) is not int or not 2 <= spec["level"] <= 8):
                 raise ValueError("Quantizer level is an integer bit width in [2, 8]")
             if spec["method"] not in QUANTIZERS and not 0 < float(spec["level"]) < 1:
@@ -120,6 +123,8 @@ def condition_name(spec):
     """Condition label; language-decoder Wanda keeps the original screen's names."""
     method, level = spec["method"], spec["level"]
     name = f"{method}_w{level}" if method in QUANTIZERS else f"{method}_retained{float(level):g}"
+    if method == "noise":
+        name += f"_s{spec['seed']}"
     return name if spec["scope"] == "language" else f"{name}_vision"
 
 
@@ -128,7 +133,7 @@ def compressed(loaded, spec, batches, config):
     """Apply one compression inside a reversible context; yields a short report."""
     method, level, scope = spec["method"], spec["level"], spec["scope"]
     context = {"wanda": WandaPruning, "magnitude": MagnitudePruning, "rtn": RoundToNearest,
-               "awq": ActivationAwareQuantization}[method](loaded.model, scope)
+               "awq": ActivationAwareQuantization, "noise": MatchedNoise}[method](loaded.model, scope)
     with context:
         if method == "wanda":
             report = context.apply(batches, 1.0 - float(level))
@@ -136,12 +141,14 @@ def compressed(loaded, spec, batches, config):
             report = context.apply(1.0 - float(level))
         elif method == "rtn":
             report = context.apply(level, group_size=config.rtn_group_size)
+        elif method == "noise":
+            report = context.apply(level, group_size=config.rtn_group_size, seed=spec["seed"])
         else:
             report = context.apply(batches, level, group_size=config.rtn_group_size, seed=config.seed)
         cost = model_cost(loaded.model, context.groups)
         summary = {"method": report["method"], "scope": scope, "projections": len(report["projections"]),
                    "prunable_nonzero_fraction": cost["prunable_nonzero_count"] / cost["prunable_parameter_count"]}
-        if method == "rtn":
+        if method in ("rtn", "noise"):
             errors = [p["relative_frobenius_error"] for p in report["projections"]]
             summary["mean_relative_weight_error"] = sum(errors) / len(errors)
         if method == "awq":

@@ -1,0 +1,37 @@
+{
+  "name": "binding_v2_qwen2vl2b_noise_validation_192_002",
+  "dataset_path": "results/binding_scenes_v2/records.jsonl",
+  "model_name": "Qwen/Qwen2-VL-2B-Instruct",
+  "revision": "1860c46f12b7449d0f5b426a7474ab715342bc65",
+  "split": "validation",
+  "max_groups": null,
+  "calibration_groups": 16,
+  "calibration_batch_size": 4,
+  "batch_size": 8,
+  "max_new_tokens": 6,
+  "n_bins": 5,
+  "bootstrap_samples": 1000,
+  "dtype": "auto",
+  "local_files_only": true,
+  "seed": 2027,
+  "compressions": [
+    {
+      "method": "noise",
+      "level": 3,
+      "scope": "language",
+      "seed": 0
+    },
+    {
+      "method": "noise",
+      "level": 3,
+      "scope": "language",
+      "seed": 1
+    },
+    {
+      "method": "noise",
+      "level": 3,
+      "scope": "language",
+      "seed": 2
+    }
+  ]
+}
