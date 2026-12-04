@@ -102,12 +102,12 @@ def score_vision_answers(loaded, images, questions, answers, *, batch_size=8):
                 raise ValueError("Prompt tokens are not an exact prefix of prompt+answer")
             lengths.append(n)
         logits = loaded.model(**full, use_cache=False).logits
-        log_probs = torch.log_softmax(logits[:, :-1].float(), dim=-1)
-        targets = full["input_ids"][:, 1:]
-        token_lp = log_probs.gather(2, targets[..., None]).squeeze(-1)
         for i, n in enumerate(lengths):
             end = int(full["attention_mask"][i].sum())
-            value = float(token_lp[i, n - 1:end - 1].double().sum())
+            # Only answer positions: a full-vocabulary float copy of every position can exhaust GPU memory.
+            log_probs = torch.log_softmax(logits[i, n - 1:end - 1].float(), dim=-1)
+            targets = full["input_ids"][i, n:end]
+            value = float(log_probs.gather(1, targets[:, None]).double().sum())
             if value != value or value in (float("inf"), float("-inf")):
                 raise ValueError("Non-finite answer log-probability")
             scores.append(value)

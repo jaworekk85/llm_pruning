@@ -34,7 +34,7 @@ Next: 7B on the server; report the dense gap per model. 3B is a pilot, not the t
 Novelty refresh 2026-12-02: dense answer-margin control required; tools implemented, unrun.
 
 Factual closed-book track (SOCRATES): design only, `docs/factual_composition_design.md`.
-ICCV side: binding benchmark + dense VLM runner built (Qwen2-VL-2B, fits laptop), unrun;
-next is the dense competence gate when the GPU is free. Tools: `docs/code_map.md`.
+ICCV side: Qwen2-VL-2B dense gate passed on v1 (discovery; lure .94 weakest, 9/12 lure errors
+are square/diamond confusion); v2 drops diamond. See `docs/projects/iccv2027.md`.
 Limits: exploratory uncertainty/point flags; context use ≠ factual storage;
 masks ≠ physical compression; targeted restoration and confirmation analysis pending.

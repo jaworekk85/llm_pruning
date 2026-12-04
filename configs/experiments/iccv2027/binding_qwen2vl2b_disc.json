@@ -1,5 +1,5 @@
 {
-  "name": "binding_qwen2vl2b_discovery_192_001",
+  "name": "binding_qwen2vl2b_discovery_192_002",
   "dataset_path": "results/binding_scenes_v1/records.jsonl",
   "model_name": "Qwen/Qwen2-VL-2B-Instruct",
   "revision": "1860c46f12b7449d0f5b426a7474ab715342bc65",
