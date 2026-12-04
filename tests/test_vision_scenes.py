@@ -117,3 +117,19 @@ def test_benchmark_versions_fix_their_shape_sets():
     assert "diamond" not in SHAPE_SETS["binding_scenes_v2"] and "cross" not in SHAPE_SETS["binding_scenes_v1"]
     with pytest.raises(ValueError):
         build_records(groups_per_split=1, version="binding_scenes_v0")
+
+
+def test_shared_layout_needs_binding_for_colour_query():
+    records = build_records(groups_per_split=12, seed=5, version="binding_scenes_v3")
+    groups = {}
+    for r in records:
+        groups.setdefault(r["source_group_id"], {})[r["variant"]] = r
+    assert {g["shape_present"]["n_objects"] for g in groups.values()} == {4, 6, 8}
+    for g in groups.values():
+        scene = Scene.from_dict(g["shape_present"]["scene"])
+        target = g["shape_present"]["target"]
+        shapes = [o.shape for o in scene.objects]
+        colours = [o.color for o in scene.objects]
+        assert shapes.count(target["shape"]) == 1 and colours.count(target["color"]) >= 2
+        assert g["conjunction_lure"]["probe"]["color"] != target["color"] and g["conjunction_lure"]["answer"] == "no"
+    assert len({len(set(o["shape"] for o in g["shape_present"]["scene"]["objects"])) for g in groups.values()}) > 1

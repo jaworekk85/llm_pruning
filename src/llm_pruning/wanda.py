@@ -1,8 +1,10 @@
 """Reversible sequential-block Wanda for ordinary HF Llama/Qwen2 linear weights.
 
-Supported decoder stacks (``decoder_stack``): causal LMs with ``model.layers``, and the
-language decoder of Qwen2-VL/Qwen2.5-VL (vision tower and merger stay dense). For the
-latter, calibration batches carry the processor's image inputs as well.
+Supported stacks (``decoder_stack``): causal LMs with ``model.layers``; the language
+decoder of Qwen2-VL/Qwen2.5-VL (``part="language"``); and the Qwen2-VL vision tower
+blocks (``part="vision"``: qkv/proj/fc1/fc2 on packed patch tokens, no padding). The
+patch merger is never pruned. For vision-language models, calibration batches carry the
+processor's image inputs as well; one part is pruned per context.
 
 Rank |weight| * input L2 norm within each output row, prune floor(sparsity *
 input_width) entries, then propagate calibration through the pruned block.
@@ -125,33 +127,55 @@ BASE_INPUTS = frozenset({"input_ids", "attention_mask"})
 VISION_LANGUAGE_TYPES = frozenset({"qwen2_vl", "qwen2_5_vl"})
 
 
+DECODER_PROJECTIONS = tuple(f"self_attn.{p}_proj" for p in "qkvo") + tuple(f"mlp.{p}_proj" for p in ("gate", "up", "down"))
+VISION_PROJECTIONS = ("attn.qkv", "attn.proj", "mlp.fc1", "mlp.fc2")
+PARTS = ("language", "vision")
+
+
 @dataclass(frozen=True)
 class DecoderStack:
-    """Where the prunable decoder lives, its text config, name prefix and calibration inputs."""
+    """Where a prunable block stack lives, its config, name prefix, calibration inputs and projections.
+
+    ``packed`` stacks take [tokens, width] hidden states with no padding (all tokens count).
+    """
 
     layers: torch.nn.ModuleList
     config: object
     prefix: str
     inputs: frozenset
+    projections: tuple = DECODER_PROJECTIONS
+    packed: bool = False
 
 
-def decoder_stack(model):
+def decoder_stack(model, part="language"):
     """Explicit adapters only; anything else is refused."""
+    if part not in PARTS:
+        raise ValueError(f"part must be one of {PARTS}")
     model_type = model.config.model_type
     if model_type in VISION_LANGUAGE_TYPES:
+        inputs = BASE_INPUTS | {"position_ids", "pixel_values", "image_grid_thw", "mm_token_type_ids"}
+        if part == "vision":
+            if model_type != "qwen2_vl":
+                raise ValueError("Vision-tower adapter covers Qwen2-VL only (Qwen2.5-VL uses windowed blocks)")
+            vision = model.config.vision_config
+            layers = model.model.visual.blocks
+            if len(layers) != vision.depth:
+                raise ValueError("Unexpected vision tower layout")
+            return DecoderStack(layers, vision, "model.visual.blocks", inputs, VISION_PROJECTIONS, packed=True)
         text = model.config.text_config
         layers = model.model.language_model.layers
         if len(layers) != text.num_hidden_layers:
             raise ValueError("Unexpected vision-language decoder layout")
-        return DecoderStack(layers, text, "model.language_model.layers", BASE_INPUTS | {
-            "position_ids", "pixel_values", "image_grid_thw", "mm_token_type_ids"})
+        return DecoderStack(layers, text, "model.language_model.layers", inputs)
+    if part != "language":
+        raise ValueError("Only vision-language models have a vision part")
     ComponentRegistry(model)  # Validate supported standard decoder layout.
     return DecoderStack(model.model.layers, model.config, "model.layers", BASE_INPUTS | {"position_ids"})
 
 
-def projection_layers(model):
-    """Explicit architecture adapter: decoder q/k/v/o and gate/up/down only."""
-    stack = decoder_stack(model)
+def projection_layers(model, part="language"):
+    """Explicit architecture adapter: the stack's named linear projections only."""
+    stack = decoder_stack(model, part)
     if getattr(model, "is_quantized", False):
         raise ValueError("Quantized models are unsupported")
     if getattr(stack.config, "use_sliding_window", False) or any(
@@ -162,8 +186,7 @@ def projection_layers(model):
     groups = []
     seen = set()
     for index, layer in enumerate(stack.layers):
-        names = [f"self_attn.{part}_proj" for part in ("q", "k", "v", "o")]
-        names += [f"mlp.{part}_proj" for part in ("gate", "up", "down")]
+        names = list(stack.projections)
         modules = dict(layer.named_modules())
         group = {}
         for name in names:
@@ -228,12 +251,13 @@ class WandaPruning:
     CPU; only one batch and one block's statistics need accelerator memory.
     """
 
-    def __init__(self, model):
+    def __init__(self, model, part="language"):
         if model.training:
             raise ValueError("Wanda requires an eval model")
         self.model = model
-        self.stack = decoder_stack(model)
-        self.groups = projection_layers(model)
+        self.part = part
+        self.stack = decoder_stack(model, part)
+        self.groups = projection_layers(model, part)
         self.backups = []
         self.active = False
         self.applied = False
@@ -291,7 +315,8 @@ class WandaPruning:
             ids, mask = batch["input_ids"], batch["attention_mask"]
             if ids.ndim != 2 or ids.shape != mask.shape or not ((mask == 0) | (mask == 1)).all() or not mask.bool().any(dim=1).all():
                 raise ValueError("Calibration requires matching [batch, tokens] inputs and binary nonempty masks")
-            limit = getattr(self.stack.config, "max_position_embeddings", None)
+            text_config = getattr(self.model.config, "text_config", self.model.config)
+            limit = getattr(text_config, "max_position_embeddings", None)
             if limit is not None and ids.shape[1] > limit:
                 raise ValueError("Calibration exceeds context length; truncation is not allowed")
         self.applied = True
@@ -324,7 +349,8 @@ class WandaPruning:
             handle.remove()
         if len(cached) != len(batches):
             raise ValueError("Calibration failed to capture every batch")
-        masks = [batch["attention_mask"].bool().cpu() for batch in batches]
+        # Packed stacks (vision patches) have no padding: every captured token counts.
+        masks = [None if self.stack.packed else batch["attention_mask"].bool().cpu() for batch in batches]
         del batches
         report = []
         for layer, group in zip(self.stack.layers, self.groups, strict=True):
@@ -335,9 +361,14 @@ class WandaPruning:
             def hook_for(name):
                 def collect(module, args, kwargs):
                     value = args[0] if args else kwargs["input"]
-                    if value.shape[:2] != current_mask.shape or value.ndim != 3:
-                        raise ValueError("Unexpected projection input shape")
-                    real = value.detach()[current_mask].float()
+                    if current_mask is None:
+                        if value.ndim != 2:
+                            raise ValueError("Unexpected packed projection input shape")
+                        real = value.detach().float()
+                    else:
+                        if value.shape[:2] != current_mask.shape or value.ndim != 3:
+                            raise ValueError("Unexpected projection input shape")
+                        real = value.detach()[current_mask].float()
                     if not torch.isfinite(real).all():
                         raise ValueError("Non-finite calibration activation")
                     squares[name].add_(real.square().sum(dim=0))
@@ -349,7 +380,7 @@ class WandaPruning:
                 for name, module in group.items():
                     handles.append(module.register_forward_pre_hook(hook_for(name), with_kwargs=True))
                 for (hidden, kwargs), mask in zip(cached, masks, strict=True):
-                    current_mask = mask.to(device)
+                    current_mask = None if mask is None else mask.to(device)
                     layer(hidden.to(device), **_move(kwargs, device))
             finally:
                 for handle in handles:
@@ -385,7 +416,7 @@ class WandaPruning:
                 next_hidden = output[0] if isinstance(output, tuple) else output
                 updated.append((next_hidden.detach().cpu(), kwargs))
             cached = updated
-        self.report = {"method": method, "requested_sparsity": sparsity, "projections": report,
+        self.report = {"method": method, "requested_sparsity": sparsity, "part": self.part, "projections": report,
                        "padding": "excluded", "ranking": "per_output_row_stable", "calibration": "sequential_blocks"}
         if protected is not None:
             self.report["protection"] = {

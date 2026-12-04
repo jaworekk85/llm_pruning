@@ -20,12 +20,13 @@ from experiments.iccv2027.binding_scenes import (BENCHMARK_VERSION, SHAPE_SETS, 
 from llm_pruning.run_artifacts import RunArtifacts, file_fingerprint
 
 
-def build_dataset(output_dir, *, groups_per_split=192, object_counts=(2, 3, 4), seed=2027, preview=0,
+def build_dataset(output_dir, *, groups_per_split=192, object_counts=None, seed=2027, preview=0,
                   version=BENCHMARK_VERSION):
     output_dir = Path(output_dir)
     if output_dir.exists():
         raise FileExistsError(f"Dataset directory already exists: {output_dir}")
     info = dataset_info(version)
+    object_counts = tuple(object_counts or info["default_object_counts"])
     records = build_records(groups_per_split=groups_per_split, object_counts=tuple(object_counts), seed=seed,
                             version=version)
     config = {**info, "groups_per_split": groups_per_split, "object_counts": list(object_counts),
@@ -61,7 +62,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--groups-per-split", type=int, default=192)
-    parser.add_argument("--object-counts", type=int, nargs="+", default=[2, 3, 4])
+    parser.add_argument("--object-counts", type=int, nargs="+", help="Default: per benchmark version")
     parser.add_argument("--seed", type=int, default=2027)
     parser.add_argument("--version", choices=sorted(SHAPE_SETS), default=BENCHMARK_VERSION)
     parser.add_argument("--preview", type=int, default=0, help="Save PNGs for the first N discovery groups")

@@ -1,0 +1,14 @@
+{
+  "name": "binding_v3_qwen2vl2b_discovery_192_001",
+  "dataset_path": "results/binding_scenes_v3/records.jsonl",
+  "model_name": "Qwen/Qwen2-VL-2B-Instruct",
+  "revision": "1860c46f12b7449d0f5b426a7474ab715342bc65",
+  "split": "discovery",
+  "max_groups": null,
+  "batch_size": 8,
+  "max_new_tokens": 6,
+  "compute_margins": true,
+  "dtype": "auto",
+  "local_files_only": true,
+  "seed": 2027
+}

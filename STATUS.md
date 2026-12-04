@@ -11,7 +11,7 @@ analysis, complete behavioral-probe groups, Wanda and frozen-protocol checks.
 
 ## Verified
 
-- Last code verification (2026-12-04): 346 tests passed offline on CPU; tiny models only.
+- Last code verification (2026-12-04): 357 tests passed offline on CPU; tiny models only.
 - New generic tool: component-protected Wanda with per-matrix matched budgets and
   random/layer-cost-matched controls, plus discovery-only answer-loss probes that select
   components to protect, and a validation protected-composition screen
@@ -34,7 +34,7 @@ Next: 7B on the server; report the dense gap per model. 3B is a pilot, not the t
 Novelty refresh 2026-12-02: dense answer-margin control required; tools implemented, unrun.
 
 Factual closed-book track (SOCRATES): design only, `docs/factual_composition_design.md`.
-ICCV side: Qwen2-VL-2B gate passed (binding v2); Wanda screen (validation): lure .97→.81 at
-50% retained, false "yes", constituents and colour queries flat. `docs/projects/iccv2027.md`.
+ICCV side (Qwen2-VL-2B, validation, exploratory): language-decoder compression (Wanda, magnitude,
+RTN 3-bit) cuts conjunction d', shifts to "yes"; constituents, vision tower flat. `docs/projects/iccv2027.md`.
 Limits: exploratory uncertainty/point flags; context use ≠ factual storage;
 masks ≠ physical compression; targeted restoration and confirmation analysis pending.

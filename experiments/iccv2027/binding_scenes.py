@@ -10,6 +10,11 @@ plus one target object. Every group yields the same eight probes (``VARIANTS``):
   "What color is the <shape>?" in the full scene;
 * control: the same colour question on an image holding the target object alone.
 
+Layouts: ``distinct`` (v1, v2) gives every object its own shape and colour, so the
+colour query is answerable by elimination-free lookup; ``shared`` (v3) uses more objects,
+repeats shapes and colours among distractors, keeps the target's shape unique and gives
+its colour to at least one distractor (feature interference, as in binding-load studies).
+
 Splits are assigned to source groups before probes are made (no scene crosses splits).
 Records store the scene specification; images are rendered by ``llm_pruning.scenes``.
 Every gold answer is recomputed from its scene by ``validate_records``.
@@ -24,8 +29,12 @@ from llm_pruning.scenes import COLORS, RENDERER_VERSION, Scene, SceneObject, ren
 
 # v1 included the diamond, a rotated square that the dense model confuses with squares
 # (lure errors were shape confusion, not binding); v2 replaces it with a cross.
+# v3 keeps the v2 shapes and adds shared features (harder colour query; ceiling in v2).
 SHAPE_SETS = {"binding_scenes_v1": ("circle", "square", "triangle", "diamond", "star"),
-              "binding_scenes_v2": ("circle", "square", "triangle", "star", "cross")}
+              "binding_scenes_v2": ("circle", "square", "triangle", "star", "cross"),
+              "binding_scenes_v3": ("circle", "square", "triangle", "star", "cross")}
+LAYOUTS = {"binding_scenes_v1": ("distinct", (2, 3, 4)), "binding_scenes_v2": ("distinct", (2, 3, 4)),
+           "binding_scenes_v3": ("shared", (4, 6, 8))}
 BENCHMARK_VERSION = "binding_scenes_v2"
 SPLITS = ("discovery", "validation", "test")
 VARIANTS = ("shape_present", "shape_absent", "color_present", "color_absent",
@@ -43,7 +52,9 @@ SPLIT_SEED_OFFSET = {"discovery": 0, "validation": 1, "test": 2}
 def dataset_info(version=BENCHMARK_VERSION):
     if version not in SHAPE_SETS:
         raise ValueError(f"Unknown benchmark version: {version}")
-    return {"benchmark_version": version, "renderer_version": RENDERER_VERSION, "shapes": list(SHAPE_SETS[version])}
+    layout, counts = LAYOUTS[version]
+    return {"benchmark_version": version, "renderer_version": RENDERER_VERSION, "shapes": list(SHAPE_SETS[version]),
+            "layout": layout, "default_object_counts": list(counts)}
 
 
 def _article(word):
@@ -57,6 +68,29 @@ def make_scene(rng, n_objects, *, shapes, width=336, height=336, size=72):
     colors = rng.sample(sorted(COLORS), n_objects)
     positions = sample_positions(rng, n_objects, width=width, height=height, size=size)
     return Scene(width, height, tuple(SceneObject(s, c, x, y, size) for s, c, (x, y) in zip(shapes, colors, positions)))
+
+
+def make_shared_scene(rng, n_objects, *, shapes, width=336, height=336, size=72):
+    """Target first (unique shape); distractors repeat the other shapes/colours, one shares its colour.
+
+    One shape and one colour are kept out of the scene (absent probes); at least one
+    distractor carries a different colour (lure). Positions are random, so order is not visible.
+    """
+    if not 3 <= n_objects <= 9 or len(shapes) < 4:
+        raise ValueError("Shared layout needs 3-9 objects and at least four shapes")
+    target_shape, absent_shape = rng.sample(shapes, 2)
+    pool_shapes = [s for s in shapes if s not in (target_shape, absent_shape)]
+    colors = sorted(COLORS)
+    absent_color = rng.choice(colors)
+    pool_colors = [c for c in colors if c != absent_color]
+    target_color = rng.choice(pool_colors)
+    other_colors = [c for c in pool_colors if c != target_color]
+    distractor_colors = [target_color, rng.choice(other_colors)]
+    distractor_colors += [rng.choice(pool_colors) for _ in range(n_objects - 3)]
+    rng.shuffle(distractor_colors)
+    specs = [(target_shape, target_color)] + [(rng.choice(pool_shapes), c) for c in distractor_colors]
+    positions = sample_positions(rng, n_objects, width=width, height=height, size=size)
+    return Scene(width, height, tuple(SceneObject(s, c, x, y, size) for (s, c), (x, y) in zip(specs, positions)))
 
 
 def gold_answer(scene, probe, answer_type):
@@ -78,7 +112,7 @@ def group_records(scene, target, *, split, group_id, rng, shapes):
     others = [o for i, o in enumerate(scene.objects) if i != target]
     absent_shape = rng.choice([s for s in shapes if s not in {o.shape for o in scene.objects}])
     absent_color = rng.choice([c for c in sorted(COLORS) if c not in {o.color for o in scene.objects}])
-    lure_color = rng.choice(others).color
+    lure_color = rng.choice([o for o in others if o.color != obj.color]).color
     specs = {
         "shape_present": (f"Is there {_article(obj.shape)} {obj.shape} in the image?", {"shape": obj.shape}),
         "shape_absent": (f"Is there {_article(absent_shape)} {absent_shape} in the image?", {"shape": absent_shape}),
@@ -106,8 +140,10 @@ def group_records(scene, target, *, split, group_id, rng, shapes):
     return records
 
 
-def build_records(*, groups_per_split, object_counts=(2, 3, 4), seed=2027, version=BENCHMARK_VERSION):
-    shapes = tuple(dataset_info(version)["shapes"])
+def build_records(*, groups_per_split, object_counts=None, seed=2027, version=BENCHMARK_VERSION):
+    info = dataset_info(version)
+    shapes = tuple(info["shapes"])
+    object_counts = tuple(object_counts or info["default_object_counts"])
     if groups_per_split < 1 or not object_counts:
         raise ValueError("Need at least one group and one object count")
     records = []
@@ -115,9 +151,13 @@ def build_records(*, groups_per_split, object_counts=(2, 3, 4), seed=2027, versi
         rng = random.Random(seed * 10 + SPLIT_SEED_OFFSET[split])
         for index in range(groups_per_split):
             n = object_counts[index % len(object_counts)]
-            scene = make_scene(rng, n, shapes=shapes)
+            if info["layout"] == "shared":
+                scene, target = make_shared_scene(rng, n, shapes=shapes), 0
+            else:
+                scene = make_scene(rng, n, shapes=shapes)
+                target = rng.randrange(n)
             group_id = f"{split}.g{index:04d}.n{n}"
-            records += group_records(scene, rng.randrange(n), split=split, group_id=group_id, rng=rng, shapes=shapes)
+            records += group_records(scene, target, split=split, group_id=group_id, rng=rng, shapes=shapes)
     validate_records(records)
     return records
 
@@ -137,7 +177,8 @@ def validate_records(records):
         if any(by_variant[v]["answer"] != a for v, a in EXPECTED_YES_NO.items()):
             raise ValueError(f"Probe roles are unbalanced: {gid}")
         scene = Scene.from_dict(by_variant["shape_present"]["scene"])
-        if by_variant["conjunction_lure"]["probe"]["color"] not in {o.color for o in scene.objects}:
+        lure = by_variant["conjunction_lure"]["probe"]["color"]
+        if lure not in {o.color for o in scene.objects} or lure == by_variant["shape_present"]["target"]["color"]:
             raise ValueError(f"Lure colour must be present on another object: {gid}")
         isolated = Scene.from_dict(by_variant["color_query_isolated"]["scene"])
         if len(isolated.objects) != 1 or by_variant["color_query"]["answer"] != by_variant["color_query_isolated"]["answer"]:

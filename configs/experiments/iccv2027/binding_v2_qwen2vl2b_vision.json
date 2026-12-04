@@ -1,0 +1,39 @@
+{
+  "name": "binding_v2_qwen2vl2b_vision_validation_192_001",
+  "dataset_path": "results/binding_scenes_v2/records.jsonl",
+  "model_name": "Qwen/Qwen2-VL-2B-Instruct",
+  "revision": "1860c46f12b7449d0f5b426a7474ab715342bc65",
+  "split": "validation",
+  "max_groups": null,
+  "calibration_groups": 16,
+  "calibration_batch_size": 4,
+  "batch_size": 8,
+  "max_new_tokens": 6,
+  "n_bins": 5,
+  "bootstrap_samples": 1000,
+  "dtype": "auto",
+  "local_files_only": true,
+  "seed": 2027,
+  "compressions": [
+    {
+      "method": "wanda",
+      "level": 0.7,
+      "scope": "vision"
+    },
+    {
+      "method": "wanda",
+      "level": 0.5,
+      "scope": "vision"
+    },
+    {
+      "method": "rtn",
+      "level": 4,
+      "scope": "vision"
+    },
+    {
+      "method": "rtn",
+      "level": 3,
+      "scope": "vision"
+    }
+  ]
+}

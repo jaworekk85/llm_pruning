@@ -78,7 +78,8 @@ def dataset_provenance(config):
     built = json.loads(manifest.read_text(encoding="utf-8"))
     if built.get("status") != "complete":
         raise ValueError("Dataset build is not complete")
-    return {k: built["config"][k] for k in ("benchmark_version", "renderer_version", "shapes") if k in built["config"]}
+    return {k: built["config"][k] for k in ("benchmark_version", "renderer_version", "shapes", "layout")
+            if k in built["config"]}
 
 
 def select_records(config):

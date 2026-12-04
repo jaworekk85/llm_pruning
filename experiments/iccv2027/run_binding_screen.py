@@ -1,10 +1,13 @@
-"""Wanda screen on the binding benchmark: constituent vs binding damage (exploratory).
+"""Compression screen on the binding benchmark: constituent vs binding damage (exploratory).
 
-Calibration: prompts (image + question, all eight probes) of the first
-``calibration_groups`` discovery scenes. Evaluation: the configured split (validation by
-default; test is refused), dense first, then each retained fraction of the language
-decoder's projections (vision tower stays dense). Dense closed-set margins are the
-difficulty covariate. Contrasts, per pruned condition, with source-scene bootstrap:
+Conditions: dense, then each entry of ``compressions`` ({method, level, scope}):
+``wanda`` / ``magnitude`` pruning (level = retained fraction of each projection row) or
+``rtn`` weight quantization (level = bits), applied to the language decoder or the
+vision tower (``scope``). Without ``compressions``, Wanda on the language decoder at each
+``retained_fractions`` value (the original screen). Wanda calibration: prompts (image +
+question, all eight probes) of the first ``calibration_groups`` discovery scenes.
+Evaluation: the configured split (validation; test is refused). Dense closed-set margins
+are the difficulty covariate. Contrasts, per compressed condition, with scene bootstrap:
 
 * binding - constituent damage (3 binding probes vs 4 constituent probes);
 * in-scene - isolated colour-query damage (same question and answer; only the
@@ -14,6 +17,7 @@ each raw, margin-matched (exploratory bins from these margins) and margin-adjust
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import csv
 import json
 import math
@@ -37,9 +41,11 @@ from llm_pruning.margin_analysis import (cluster_bootstrap, margin_adjusted_effe
 from llm_pruning.run_artifacts import RunArtifacts, file_fingerprint
 from llm_pruning.vision_language import (format_vision_prompt, generate_vision_answers, load_vision_model,
                                          vision_answer_margins)
-from llm_pruning.wanda import WandaPruning, model_cost
+from llm_pruning.wanda import PARTS, WandaPruning, model_cost
+from llm_pruning.weight_compression import MagnitudePruning, RoundToNearest
 
-FIELDS = ["condition", "retained_fraction", "id", "source_group_id", "variant", "probe_kind", "n_objects", "gold",
+METHODS = ("wanda", "magnitude", "rtn")
+FIELDS = ["condition", "method", "scope", "level", "retained_fraction", "id", "source_group_id", "variant", "probe_kind", "n_objects", "gold",
           "raw_answer", "parsed", "correct", "dense_margin"]
 CONTRASTS = {"binding_vs_constituent": (lambda v: PROBE_KIND[v] == "binding", lambda v: PROBE_KIND[v] == "constituent"),
              "scene_vs_isolated_query": (lambda v: v == "color_query", lambda v: v == "color_query_isolated")}
@@ -54,6 +60,8 @@ class BindingScreenConfig:
     split: str = "validation"
     max_groups: int | None = None
     retained_fractions: tuple = (1.0, 0.7, 0.5)
+    compressions: tuple | None = None
+    rtn_group_size: int = 128
     calibration_groups: int = 16
     calibration_batch_size: int = 4
     batch_size: int = 8
@@ -75,6 +83,23 @@ class BindingScreenConfig:
         if not fractions or fractions[0] != 1.0 or any(not 0 < f < 1 for f in fractions[1:]) or len(set(fractions)) != len(fractions):
             raise ValueError("retained_fractions must start with 1.0 (dense), then distinct values in (0, 1)")
         object.__setattr__(self, "retained_fractions", fractions)
+        if self.compressions is None:
+            specs = [{"method": "wanda", "level": f, "scope": "language"} for f in fractions[1:]]
+        else:
+            if fractions != (1.0, 0.7, 0.5):
+                raise ValueError("Give either retained_fractions (Wanda only) or compressions, not both")
+            specs = [dict(c) for c in self.compressions]
+        for spec in specs:
+            if set(spec) != {"method", "level", "scope"} or spec["method"] not in METHODS or spec["scope"] not in PARTS:
+                raise ValueError(f"Bad compression spec: {spec}")
+            if spec["method"] == "rtn" and (type(spec["level"]) is not int or not 2 <= spec["level"] <= 8):
+                raise ValueError("rtn level is an integer bit width in [2, 8]")
+            if spec["method"] != "rtn" and not 0 < float(spec["level"]) < 1:
+                raise ValueError("Pruning level is a retained fraction in (0, 1)")
+        names = [condition_name(s) for s in specs]
+        if not specs or len(set(names)) != len(names):
+            raise ValueError("Compressions must be nonempty and distinct")
+        object.__setattr__(self, "compressions", tuple(specs))
         if self.calibration_groups < 1 or (self.max_groups is not None and self.max_groups < 1):
             raise ValueError("Group counts must be positive")
 
@@ -87,6 +112,34 @@ class BindingScreenConfig:
         if not Path(data["dataset_path"]).is_absolute():
             data["dataset_path"] = str((REPO_ROOT / data["dataset_path"]).resolve())
         return cls(**data)
+
+
+def condition_name(spec):
+    """Condition label; language-decoder Wanda keeps the original screen's names."""
+    method, level = spec["method"], spec["level"]
+    name = f"rtn_w{level}" if method == "rtn" else f"{method}_retained{float(level):g}"
+    return name if spec["scope"] == "language" else f"{name}_vision"
+
+
+@contextmanager
+def compressed(loaded, spec, batches, config):
+    """Apply one compression inside a reversible context; yields a short report."""
+    method, level, scope = spec["method"], spec["level"], spec["scope"]
+    context = {"wanda": WandaPruning, "magnitude": MagnitudePruning, "rtn": RoundToNearest}[method](loaded.model, scope)
+    with context:
+        if method == "wanda":
+            report = context.apply(batches, 1.0 - float(level))
+        elif method == "magnitude":
+            report = context.apply(1.0 - float(level))
+        else:
+            report = context.apply(level, group_size=config.rtn_group_size)
+        cost = model_cost(loaded.model, context.groups)
+        summary = {"method": report["method"], "scope": scope, "projections": len(report["projections"]),
+                   "prunable_nonzero_fraction": cost["prunable_nonzero_count"] / cost["prunable_parameter_count"]}
+        if method == "rtn":
+            errors = [p["relative_frobenius_error"] for p in report["projections"]]
+            summary["mean_relative_weight_error"] = sum(errors) / len(errors)
+        yield summary
 
 
 def _groups(records, split, limit):
@@ -136,7 +189,7 @@ def contrast_rows(rows, dense, target, reference):
 
 def analyse(rows, dense, config):
     results = {}
-    for condition in sorted({r["condition"] for r in rows if r["retained_fraction"] < 1}):
+    for condition in sorted({r["condition"] for r in rows if r["condition"] != "dense"}):
         subset = [r for r in rows if r["condition"] == condition]
         per_variant = {v: sum(dense[r["id"]] - r["correct"] for r in subset if r["variant"] == v)
                        / sum(r["variant"] == v for r in subset) for v in VARIANTS}
@@ -175,10 +228,11 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
     calibration, records = cohorts(config)
     if not config.fixture_run and config.revision is None:
         raise ValueError("Pin an immutable model revision before a pretrained research run")
-    with RunArtifacts(output, REPO_ROOT, asdict(config), run_kind="binding_wanda_screen",
+    with RunArtifacts(output, REPO_ROOT, asdict(config), run_kind="binding_compression_screen",
                       dataset={**file_fingerprint(Path(config.dataset_path)), **dataset_provenance(config)},
                       model={"identifier": config.model_name, "requested_revision": config.revision},
-                      pruning_scope="language decoder q/k/v/o/gate/up/down; vision tower and merger dense",
+                      compression_scope="per condition: language decoder q/k/v/o/gate/up/down or vision blocks "
+                                        "qkv/proj/fc1/fc2; the other part, embeddings, merger and lm_head dense",
                       fixture_run=config.fixture_run) as run:
         random.seed(config.seed)
         torch.manual_seed(config.seed)
@@ -191,21 +245,21 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
         sets = [closed_set(r) for r in records]
         margins = vision_answer_margins(loaded, images, [r["question"] for r in records], [g for g, _ in sets],
                                         [a for _, a in sets], batch_size=config.batch_size)
-        batches = calibration_batches(loaded, calibration, config.calibration_batch_size)
+        needs_calibration = any(s["method"] == "wanda" for s in config.compressions)
+        batches = calibration_batches(loaded, calibration, config.calibration_batch_size) if needs_calibration else None
         rows, reports = [], {}
-        for fraction in config.retained_fractions:
-            condition = "dense" if fraction == 1.0 else f"wanda_retained{fraction:g}"
-            if fraction == 1.0:
-                answers = evaluate(loaded, records, images, config)
+        for spec in [None, *config.compressions]:
+            if spec is None:
+                condition, answers = "dense", evaluate(loaded, records, images, config)
+                spec = {"method": "dense", "level": None, "scope": None}
             else:
-                with WandaPruning(loaded.model) as pruning:
-                    report = pruning.apply(batches, 1.0 - fraction)
-                    cost = model_cost(loaded.model)
-                    reports[condition] = {"prunable_nonzero_fraction": cost["prunable_nonzero_count"]
-                                          / cost["prunable_parameter_count"], "projections": len(report["projections"])}
+                condition = condition_name(spec)
+                with compressed(loaded, spec, batches, config) as reports[condition]:
                     answers = evaluate(loaded, records, images, config)
+            fraction = 1.0 if spec["method"] == "dense" else (None if spec["method"] == "rtn" else float(spec["level"]))
             for r, (text, parsed), m in zip(records, answers, margins, strict=True):
-                rows.append({"condition": condition, "retained_fraction": fraction, "id": r["id"],
+                rows.append({"condition": condition, "method": spec["method"], "scope": spec["scope"],
+                             "level": spec["level"], "retained_fraction": fraction, "id": r["id"],
                              "source_group_id": r["source_group_id"], "variant": r["variant"],
                              "probe_kind": r["probe_kind"], "n_objects": r["n_objects"], "gold": r["answer"],
                              "raw_answer": text, "parsed": parsed, "correct": int(parsed == r["answer"]),
@@ -216,18 +270,25 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
             writer.writerows(rows)
         dense = {r["id"]: r["correct"] for r in rows if r["condition"] == "dense"}
         results = analyse(rows, dense, config)
-        accuracy = {c: {k: sum(r["correct"] for r in rows if r["condition"] == c and r["probe_kind"] == k)
-                        / sum(r["condition"] == c and r["probe_kind"] == k for r in rows)
-                        for k in ("constituent", "binding", "control")}
-                    for c in dict.fromkeys(r["condition"] for r in rows)}
-        run.write_json("analysis.json", _clean({"accuracy_by_kind": accuracy, "pruning": reports, "contrasts": results,
+        conditions = list(dict.fromkeys(r["condition"] for r in rows))
+
+        def mean_correct(c, keep):
+            chosen = [r["correct"] for r in rows if r["condition"] == c and keep(r)]
+            return sum(chosen) / len(chosen)
+
+        accuracy = {c: {k: mean_correct(c, lambda r, k=k: r["probe_kind"] == k) for k in ("constituent", "binding", "control")}
+                    for c in conditions}
+        by_variant = {c: {v: mean_correct(c, lambda r, v=v: r["variant"] == v) for v in VARIANTS} for c in conditions}
+        run.write_json("analysis.json", _clean({"accuracy_by_kind": accuracy, "accuracy_by_variant": by_variant,
+                                                "compression": reports, "contrasts": results,
                                                 "edges": "per-contrast quantiles of these dense margins (exploratory)"}))
-        lines = ["# Binding Wanda screen (exploratory)", "", "Status: complete.",
+        lines = ["# Binding compression screen (exploratory)", "", "Status: complete.",
                  f"Model {config.model_name} @ {config.revision}; eval {config.split}, "
-                 f"{len({r['source_group_id'] for r in records})} scenes; calibration {config.calibration_groups} discovery scenes.",
-                 "Pruned: language decoder projections only; vision tower dense.", "",
-                 "| Condition | Constituent | Binding | Isolated control |", "|---|---|---|---|"]
-        lines += [f"| {c} | {a['constituent']:.3f} | {a['binding']:.3f} | {a['control']:.3f} |" for c, a in accuracy.items()]
+                 f"{len({r['source_group_id'] for r in records})} scenes; Wanda calibration {config.calibration_groups} "
+                 "discovery scenes. `_vision` = vision tower compressed (language dense); otherwise the reverse.", "",
+                 "| Condition | Constituent | Binding | Lure | Colour query | Isolated |", "|---|---|---|---|---|---|"]
+        lines += [f"| {c} | {a['constituent']:.3f} | {a['binding']:.3f} | {by_variant[c]['conjunction_lure']:.3f} | "
+                  f"{by_variant[c]['color_query']:.3f} | {a['control']:.3f} |" for c, a in accuracy.items()]
         lines += ["", "Damage contrasts (target minus reference damage; positive = binding hurt more):",
                   "| Condition | Contrast | Raw [CI] | Margin-matched [CI] | Adjusted log-odds |", "|---|---|---|---|---|"]
         for c, entry in results.items():
@@ -252,7 +313,7 @@ def main():
     if args.validate_only:
         calibration, records = cohorts(config)
         print(f"Valid: eval {len(records)} records ({config.split}); calibration {len(calibration)} prompts "
-              f"(discovery); fractions {list(config.retained_fractions)}; no model loaded.")
+              f"(discovery); conditions {['dense', *map(condition_name, config.compressions)]}; no model loaded.")
         return
     output = run_screen(config, args.results_root)
     print((output / "summary.md").read_text(encoding="utf-8"), end="")
