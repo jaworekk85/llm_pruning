@@ -1,5 +1,9 @@
 """Reversible sequential-block Wanda for ordinary HF Llama/Qwen2 linear weights.
 
+Supported decoder stacks (``decoder_stack``): causal LMs with ``model.layers``, and the
+language decoder of Qwen2-VL/Qwen2.5-VL (vision tower and merger stay dense). For the
+latter, calibration batches carry the processor's image inputs as well.
+
 Rank |weight| * input L2 norm within each output row, prune floor(sparsity *
 input_width) entries, then propagate calibration through the pruned block.
 Padding is excluded. No component rankings, recovery training or sparse kernels.
@@ -117,19 +121,47 @@ def protected_wanda_selection(weight, input_norm, sparsity, protected, *, chunk_
     return selected, reallocated
 
 
+BASE_INPUTS = frozenset({"input_ids", "attention_mask"})
+VISION_LANGUAGE_TYPES = frozenset({"qwen2_vl", "qwen2_5_vl"})
+
+
+@dataclass(frozen=True)
+class DecoderStack:
+    """Where the prunable decoder lives, its text config, name prefix and calibration inputs."""
+
+    layers: torch.nn.ModuleList
+    config: object
+    prefix: str
+    inputs: frozenset
+
+
+def decoder_stack(model):
+    """Explicit adapters only; anything else is refused."""
+    model_type = model.config.model_type
+    if model_type in VISION_LANGUAGE_TYPES:
+        text = model.config.text_config
+        layers = model.model.language_model.layers
+        if len(layers) != text.num_hidden_layers:
+            raise ValueError("Unexpected vision-language decoder layout")
+        return DecoderStack(layers, text, "model.language_model.layers", BASE_INPUTS | {
+            "position_ids", "pixel_values", "image_grid_thw", "mm_token_type_ids"})
+    ComponentRegistry(model)  # Validate supported standard decoder layout.
+    return DecoderStack(model.model.layers, model.config, "model.layers", BASE_INPUTS | {"position_ids"})
+
+
 def projection_layers(model):
     """Explicit architecture adapter: decoder q/k/v/o and gate/up/down only."""
-    ComponentRegistry(model)  # Validate supported standard decoder layout.
+    stack = decoder_stack(model)
     if getattr(model, "is_quantized", False):
         raise ValueError("Quantized models are unsupported")
-    if getattr(model.config, "use_sliding_window", False) or any(
-            getattr(layer, "attention_type", "full_attention") != "full_attention" for layer in model.model.layers):
+    if getattr(stack.config, "use_sliding_window", False) or any(
+            getattr(layer, "attention_type", "full_attention") != "full_attention" for layer in stack.layers):
         raise ValueError("Mixed/sliding attention masks need a separate Wanda replay adapter")
     if len({parameter.device for parameter in model.parameters()}) != 1:
         raise ValueError("Use a single-device model; distributed/offloaded layouts are unsupported")
     groups = []
     seen = set()
-    for index, layer in enumerate(model.model.layers):
+    for index, layer in enumerate(stack.layers):
         names = [f"self_attn.{part}_proj" for part in ("q", "k", "v", "o")]
         names += [f"mlp.{part}_proj" for part in ("gate", "up", "down")]
         modules = dict(layer.named_modules())
@@ -141,7 +173,7 @@ def projection_layers(model):
             if id(module.weight) in seen:
                 raise ValueError("Shared projection weights are unsupported")
             seen.add(id(module.weight))
-            group[f"model.layers.{index}.{name}"] = module
+            group[f"{stack.prefix}.{index}.{name}"] = module
         if {name for name, module in modules.items() if isinstance(module, torch.nn.Linear)} != set(names):
             raise ValueError("Unexpected decoder projections; add an explicit architecture adapter")
         groups.append(group)
@@ -192,7 +224,7 @@ class WandaPruning:
     """One pruning point per context; CPU backups restore weights even on failure.
 
     Calibration batches contain input_ids, binary attention_mask and optional
-    position_ids, on the model device. Activations/decoder kwargs are cached on
+    position_ids (plus image inputs for vision-language stacks), on the model device. Activations/decoder kwargs are cached on
     CPU; only one batch and one block's statistics need accelerator memory.
     """
 
@@ -200,6 +232,7 @@ class WandaPruning:
         if model.training:
             raise ValueError("Wanda requires an eval model")
         self.model = model
+        self.stack = decoder_stack(model)
         self.groups = projection_layers(model)
         self.backups = []
         self.active = False
@@ -253,12 +286,12 @@ class WandaPruning:
         if not batches:
             raise ValueError("Calibration batches must be nonempty")
         for batch in batches:
-            if set(batch) - {"input_ids", "attention_mask", "position_ids"} or not {"input_ids", "attention_mask"} <= set(batch):
+            if set(batch) - self.stack.inputs or not BASE_INPUTS <= set(batch):
                 raise ValueError("Calibration requires input_ids and attention_mask; no cache or labels")
             ids, mask = batch["input_ids"], batch["attention_mask"]
             if ids.ndim != 2 or ids.shape != mask.shape or not ((mask == 0) | (mask == 1)).all() or not mask.bool().any(dim=1).all():
                 raise ValueError("Calibration requires matching [batch, tokens] inputs and binary nonempty masks")
-            limit = getattr(self.model.config, "max_position_embeddings", None)
+            limit = getattr(self.stack.config, "max_position_embeddings", None)
             if limit is not None and ids.shape[1] > limit:
                 raise ValueError("Calibration exceeds context length; truncation is not allowed")
         self.applied = True
@@ -280,7 +313,7 @@ class WandaPruning:
             cached.append((hidden.detach().cpu(), _move(kwargs, "cpu")))
             raise _Captured()
 
-        handle = self.model.model.layers[0].register_forward_pre_hook(capture, with_kwargs=True)
+        handle = self.stack.layers[0].register_forward_pre_hook(capture, with_kwargs=True)
         try:
             for batch in batches:
                 try:
@@ -294,7 +327,7 @@ class WandaPruning:
         masks = [batch["attention_mask"].bool().cpu() for batch in batches]
         del batches
         report = []
-        for layer, group in zip(self.model.model.layers, self.groups, strict=True):
+        for layer, group in zip(self.stack.layers, self.groups, strict=True):
             squares = {name: torch.zeros(module.in_features, device=device, dtype=torch.float32) for name, module in group.items()}
             calls = {name: 0 for name in group}
             current_mask = None
