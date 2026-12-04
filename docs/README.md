@@ -55,6 +55,7 @@ merge; stub pointer files removed). No history rewrite or result deletion was pe
 | Earlier result labels and thesis | [Result index](https://github.com/jaworekk85/llm_pruning/blob/58e27a0c126cd31458c6ef73e6dc369e67535a4a/docs/paper_result_index.md) |
 | Earlier runtime notes and measurements | [Experiment log](https://github.com/jaworekk85/llm_pruning/blob/58e27a0c126cd31458c6ef73e6dc369e67535a4a/docs/experiment_log.md) |
 | Full ablation, metrics and MC methodology notes (merged 2026-11-29) | [ablation](https://github.com/jaworekk85/llm_pruning/blob/adc6906445311e3fbae0ba202c3748101ae5f78d/docs/ablation.md), [metrics](https://github.com/jaworekk85/llm_pruning/blob/adc6906445311e3fbae0ba202c3748101ae5f78d/docs/metrics.md), [MC](https://github.com/jaworekk85/llm_pruning/blob/adc6906445311e3fbae0ba202c3748101ae5f78d/docs/mc_evaluation_methodology.md) |
+| ICCV chronological run log (2026-12-04, per-run detail) | [ICCV project](https://github.com/jaworekk85/llm_pruning/blob/993679fa34fffce9d9823c3950e86e50c8935f96/docs/projects/iccv2027.md) |
 | Earlier 2026-10-11 prediction-candidate literature review | [Review](literature_novelty_review_2026-10-11.md) (kept in place; cited by the main audit) |
 
 Offline retrieval: `git show <commit>:<path>`; inspect only the relevant lines.
