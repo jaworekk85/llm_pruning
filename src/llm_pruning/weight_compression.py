@@ -5,8 +5,14 @@
 * ``RoundToNearest``: simulated weight-only quantization (asymmetric min-max per group of
   ``group_size`` consecutive input channels, round to nearest, dequantize in place).
   Storage stays dense floating point; this measures the error, not memory savings.
+* ``ActivationAwareQuantization`` (AWQ-style, needs calibration): per projection, scale input
+  channels by s = mean|x|^alpha before RTN and undo it after, i.e. effective weight
+  Q(W diag(s)) diag(1/s); alpha is chosen on a grid to minimise the projection's output
+  error on calibration inputs (alpha = 0 is plain RTN). Inputs come from the unquantized
+  model block by block, as in AWQ. Simplified: per-projection scales (AWQ shares them across
+  projections reading the same input, to fuse into the preceding norm) and no clipping search.
 
-Both act on ``projection_layers(model, part)`` (same parts as ``WandaPruning``), keep CPU
+All act on ``projection_layers(model, part)`` (same parts as ``WandaPruning``), keep CPU
 backups and restore the original weights when the context exits, even on failure.
 """
 from __future__ import annotations
@@ -16,7 +22,8 @@ import math
 
 import torch
 
-from .wanda import projection_layers, wanda_indices
+from .wanda import (capture_block_inputs, collect_projection_inputs, decoder_stack, projection_layers,
+                    propagate_block, validate_calibration, wanda_indices)
 
 
 class _ReversibleWeights:
@@ -54,9 +61,12 @@ class _ReversibleWeights:
 
     def _modules(self):
         for group in self.groups:
-            for name, module in group.items():
-                self.backups.append((module, module.weight.detach().cpu().clone()))
-                yield name, module
+            yield from self._modules_of(group)
+
+    def _modules_of(self, group):
+        for name, module in group.items():
+            self.backups.append((module, module.weight.detach().cpu().clone()))
+            yield name, module
 
 
 class MagnitudePruning(_ReversibleWeights):
@@ -123,4 +133,77 @@ class RoundToNearest(_ReversibleWeights):
             del original
         self.report = {"method": self.method, "part": self.part, "bits": bits, "group_size": group_size,
                        "storage_format": "dense_dequantized", "projections": report}
+        return self.report
+
+
+def _awq_scales(mean_abs, alpha):
+    scales = mean_abs.clamp_min(1e-4).pow(alpha)
+    return scales / (scales.max() * scales.min()).sqrt()
+
+
+def awq_search(weight, inputs, mean_abs, bits, group_size, grid=20):
+    """(dequantized weight, alpha, output error, RTN error) minimising ||X W^T - X W_q^T||^2."""
+    w = weight.detach().float()
+    x = inputs.float()
+    reference = x @ w.T
+    best = None
+    rtn_error = None
+    for step in range(grid):
+        alpha = step / grid
+        scales = _awq_scales(mean_abs.float(), alpha)
+        candidate = quantize_rtn(w * scales, bits, group_size) / scales
+        error = float((x @ candidate.T - reference).square().sum())
+        if step == 0:
+            rtn_error = error
+        if best is None or error < best[2]:
+            best = (candidate, alpha, error)
+    return best[0].to(weight.dtype), best[1], best[2], rtn_error
+
+
+class ActivationAwareQuantization(_ReversibleWeights):
+    method = "awq_style_per_projection_v1"
+
+    @torch.no_grad()
+    def apply(self, batches, bits, group_size=128, *, grid=20, max_rows=2048, seed=0):
+        quantize_rtn(torch.zeros(1, group_size), bits, group_size)  # Validate before any forward.
+        if type(grid) is not int or grid < 1 or type(max_rows) is not int or max_rows < 1:
+            raise ValueError("grid and max_rows must be positive integers")
+        for group in self.groups:
+            for name, module in group.items():
+                if module.in_features % group_size:
+                    raise ValueError(f"group_size {group_size} does not divide {name} input width {module.in_features}")
+        stack = decoder_stack(self.model, self.part)
+        batches = validate_calibration(self.model, stack, batches)
+        self._start()
+        cached, masks = capture_block_inputs(self.model, stack, batches)
+        del batches
+        generator = torch.Generator().manual_seed(seed)
+        per_batch = math.ceil(max_rows / len(cached))
+        report = []
+        for layer, group in zip(stack.layers, self.groups, strict=True):
+            sums = {name: 0 for name in group}
+            counts = {name: 0 for name in group}
+            samples = {name: [] for name in group}
+
+            def observe(name, rows):
+                sums[name] = sums[name] + rows.abs().sum(dim=0)
+                counts[name] += rows.shape[0]
+                take = torch.randperm(rows.shape[0], generator=generator)[:per_batch].to(rows.device)
+                samples[name].append(rows[take])
+
+            collect_projection_inputs(layer, group, cached, masks, observe)
+            # AWQ: the next block sees unquantized outputs; quantize this block afterwards.
+            cached = propagate_block(layer, cached)
+            for name, module in self._modules_of(group):
+                inputs = torch.cat(samples[name])[:max_rows]
+                weight, alpha, error, rtn_error = awq_search(module.weight, inputs, sums[name] / counts[name], bits,
+                                                             group_size, grid)
+                module.weight.copy_(weight)
+                report.append({"module": name, "alpha": alpha, "output_error": error, "rtn_output_error": rtn_error,
+                               "calibration_rows": int(inputs.shape[0])})
+                del inputs
+        self.report = {"method": self.method, "part": self.part, "bits": bits, "group_size": group_size, "grid": grid,
+                       "max_rows": max_rows, "storage_format": "dense_dequantized", "projections": report,
+                       "mean_error_ratio_vs_rtn": sum(p["output_error"] / max(p["rtn_output_error"], 1e-30)
+                                                      for p in report) / len(report)}
         return self.report

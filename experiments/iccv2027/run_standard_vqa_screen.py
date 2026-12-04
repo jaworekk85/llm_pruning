@@ -24,7 +24,7 @@ for path in (REPO_ROOT, REPO_ROOT / "src"):
 import torch
 
 from experiments.iccv2027.binding_scenes import load_jsonl, validate_records
-from experiments.iccv2027.run_binding_screen import (BindingScreenConfig, _groups, calibration_batches,
+from experiments.iccv2027.run_binding_screen import (CALIBRATED, BindingScreenConfig, _groups, calibration_batches,
                                                      compressed, condition_name)
 from experiments.iccv2027.standard_vqa import GQA, POPE, load_gqa, load_pope, score
 from llm_pruning.run_artifacts import RunArtifacts, file_fingerprint
@@ -136,7 +136,7 @@ def run(config, results_root=REPO_ROOT / "results"):
         run_.manifest["model"].update(resolved_revision=getattr(loaded.model.config, "_commit_hash", None),
                                       device=str(loaded.device), dtype=str(loaded.model.dtype))
         run_.write_json("manifest.json", run_.manifest)
-        needs_calibration = any(s["method"] == "wanda" for s in config.compressions)
+        needs_calibration = any(s["method"] in CALIBRATED for s in config.compressions)
         batches = calibration_batches(loaded, calibration, config.calibration_batch_size) if needs_calibration else None
         images, questions = [i["image"] for i in items], [i["question"] for i in items]
 

@@ -152,7 +152,8 @@ def test_binding_screen_runs_mixed_compressions(tmp_path, tiny_vlm):
 
     path = build_dataset(tmp_path / "data", groups_per_split=3, version="binding_scenes_v3")
     specs = [{"method": "magnitude", "level": 0.5, "scope": "language"}, {"method": "rtn", "level": 3, "scope": "language"},
-             {"method": "wanda", "level": 0.5, "scope": "vision"}, {"method": "rtn", "level": 4, "scope": "vision"}]
+             {"method": "wanda", "level": 0.5, "scope": "vision"}, {"method": "rtn", "level": 4, "scope": "vision"},
+             {"method": "awq", "level": 3, "scope": "language"}]
     config = BindingScreenConfig("mixed", str(path), "offline-random", max_groups=3, compressions=specs,
                                  rtn_group_size=16, calibration_groups=1, batch_size=4, max_new_tokens=2,
                                  n_bins=2, bootstrap_samples=10, fixture_run=True)
@@ -162,11 +163,12 @@ def test_binding_screen_runs_mixed_compressions(tmp_path, tiny_vlm):
     assert all(torch.equal(m.weight, dense[n]) for n, m in tiny_vlm.model.named_modules() if isinstance(m, torch.nn.Linear))
     with (output / "decisions.csv").open(encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
-    expected = {"dense", "magnitude_retained0.5", "rtn_w3", "wanda_retained0.5_vision", "rtn_w4_vision"}
-    assert {r["condition"] for r in rows} == expected and len(rows) == 5 * 3 * 8
+    expected = {"dense", "magnitude_retained0.5", "rtn_w3", "wanda_retained0.5_vision", "rtn_w4_vision", "awq_w3"}
+    assert {r["condition"] for r in rows} == expected and len(rows) == 6 * 3 * 8
     analysis = json.loads((output / "analysis.json").read_text(encoding="utf-8"))
     assert set(analysis["contrasts"]) == expected - {"dense"}
     assert analysis["compression"]["rtn_w3"]["mean_relative_weight_error"] > 0
+    assert analysis["compression"]["awq_w3"]["mean_error_ratio_vs_rtn"] <= 1 + 1e-9
     assert analysis["compression"]["wanda_retained0.5_vision"]["scope"] == "vision"
     manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["dataset"]["layout"] == "shared"
@@ -175,3 +177,30 @@ def test_binding_screen_runs_mixed_compressions(tmp_path, tiny_vlm):
                 dict(compressions=specs[:1] * 2), dict(compressions=specs, retained_fractions=(1.0, 0.5))):
         with pytest.raises(ValueError):
             BindingScreenConfig("x", str(path), "m", **bad)
+
+
+@pytest.mark.parametrize("part", ["language", "vision"])
+def test_awq_never_worse_than_rtn_on_calibration_and_restores(tiny_vlm, part):
+    from llm_pruning.weight_compression import ActivationAwareQuantization, awq_search
+
+    model = tiny_vlm.model
+    batch = _batch(tiny_vlm, ["red", "blue"])
+    before = _linear_weights(model, "")
+    with ActivationAwareQuantization(model, part) as awq:
+        report = awq.apply([batch], 3, group_size=16, grid=5, max_rows=64)
+        assert report["part"] == part and len(report["projections"]) == sum(len(g) for g in projection_layers(model, part))
+        assert all(p["output_error"] <= p["rtn_output_error"] + 1e-9 for p in report["projections"])
+        assert all(0 <= p["alpha"] < 1 and 0 < p["calibration_rows"] <= 64 for p in report["projections"])
+        changed = [n for n, m in model.named_modules() if isinstance(m, torch.nn.Linear) and not torch.equal(m.weight, before[n])]
+        prefix = decoder_stack(model, part).prefix
+        assert changed and all(n.startswith(prefix) for n in changed)
+    assert all(torch.equal(m.weight, before[n]) for n, m in model.named_modules() if isinstance(m, torch.nn.Linear))
+    # Alpha 0 reproduces RTN exactly; a dominant input channel makes scaling pay off.
+    weight = torch.randn(8, 16)
+    inputs = torch.randn(256, 16)
+    inputs[:, 3] *= 50
+    _, alpha, error, rtn_error = awq_search(weight, inputs, inputs.abs().mean(dim=0), 3, 16, grid=10)
+    assert error <= rtn_error and alpha > 0
+    with pytest.raises(ValueError):
+        with ActivationAwareQuantization(model, part) as awq:
+            awq.apply([batch], 3, group_size=7)

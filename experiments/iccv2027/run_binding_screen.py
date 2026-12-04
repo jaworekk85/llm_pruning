@@ -2,7 +2,7 @@
 
 Conditions: dense, then each entry of ``compressions`` ({method, level, scope}):
 ``wanda`` / ``magnitude`` pruning (level = retained fraction of each projection row) or
-``rtn`` weight quantization (level = bits), applied to the language decoder or the
+``rtn`` or AWQ-style ``awq`` weight quantization (level = bits), applied to the language decoder or the
 vision tower (``scope``). Without ``compressions``, Wanda on the language decoder at each
 ``retained_fractions`` value (the original screen). Wanda calibration: prompts (image +
 question, all eight probes) of the first ``calibration_groups`` discovery scenes.
@@ -42,9 +42,11 @@ from llm_pruning.run_artifacts import RunArtifacts, file_fingerprint
 from llm_pruning.vision_language import (format_vision_prompt, generate_vision_answers, load_vision_model,
                                          vision_answer_margins)
 from llm_pruning.wanda import PARTS, WandaPruning, model_cost
-from llm_pruning.weight_compression import MagnitudePruning, RoundToNearest
+from llm_pruning.weight_compression import ActivationAwareQuantization, MagnitudePruning, RoundToNearest
 
-METHODS = ("wanda", "magnitude", "rtn")
+METHODS = ("wanda", "magnitude", "rtn", "awq")
+QUANTIZERS = ("rtn", "awq")  # level = bits
+CALIBRATED = ("wanda", "awq")  # need calibration batches
 FIELDS = ["condition", "method", "scope", "level", "retained_fraction", "id", "source_group_id", "variant", "probe_kind", "n_objects", "gold",
           "raw_answer", "parsed", "correct", "dense_margin"]
 CONTRASTS = {"binding_vs_constituent": (lambda v: PROBE_KIND[v] == "binding", lambda v: PROBE_KIND[v] == "constituent"),
@@ -92,9 +94,9 @@ class BindingScreenConfig:
         for spec in specs:
             if set(spec) != {"method", "level", "scope"} or spec["method"] not in METHODS or spec["scope"] not in PARTS:
                 raise ValueError(f"Bad compression spec: {spec}")
-            if spec["method"] == "rtn" and (type(spec["level"]) is not int or not 2 <= spec["level"] <= 8):
-                raise ValueError("rtn level is an integer bit width in [2, 8]")
-            if spec["method"] != "rtn" and not 0 < float(spec["level"]) < 1:
+            if spec["method"] in QUANTIZERS and (type(spec["level"]) is not int or not 2 <= spec["level"] <= 8):
+                raise ValueError("Quantizer level is an integer bit width in [2, 8]")
+            if spec["method"] not in QUANTIZERS and not 0 < float(spec["level"]) < 1:
                 raise ValueError("Pruning level is a retained fraction in (0, 1)")
         names = [condition_name(s) for s in specs]
         if not specs or len(set(names)) != len(names):
@@ -117,7 +119,7 @@ class BindingScreenConfig:
 def condition_name(spec):
     """Condition label; language-decoder Wanda keeps the original screen's names."""
     method, level = spec["method"], spec["level"]
-    name = f"rtn_w{level}" if method == "rtn" else f"{method}_retained{float(level):g}"
+    name = f"{method}_w{level}" if method in QUANTIZERS else f"{method}_retained{float(level):g}"
     return name if spec["scope"] == "language" else f"{name}_vision"
 
 
@@ -125,20 +127,26 @@ def condition_name(spec):
 def compressed(loaded, spec, batches, config):
     """Apply one compression inside a reversible context; yields a short report."""
     method, level, scope = spec["method"], spec["level"], spec["scope"]
-    context = {"wanda": WandaPruning, "magnitude": MagnitudePruning, "rtn": RoundToNearest}[method](loaded.model, scope)
+    context = {"wanda": WandaPruning, "magnitude": MagnitudePruning, "rtn": RoundToNearest,
+               "awq": ActivationAwareQuantization}[method](loaded.model, scope)
     with context:
         if method == "wanda":
             report = context.apply(batches, 1.0 - float(level))
         elif method == "magnitude":
             report = context.apply(1.0 - float(level))
-        else:
+        elif method == "rtn":
             report = context.apply(level, group_size=config.rtn_group_size)
+        else:
+            report = context.apply(batches, level, group_size=config.rtn_group_size, seed=config.seed)
         cost = model_cost(loaded.model, context.groups)
         summary = {"method": report["method"], "scope": scope, "projections": len(report["projections"]),
                    "prunable_nonzero_fraction": cost["prunable_nonzero_count"] / cost["prunable_parameter_count"]}
         if method == "rtn":
             errors = [p["relative_frobenius_error"] for p in report["projections"]]
             summary["mean_relative_weight_error"] = sum(errors) / len(errors)
+        if method == "awq":
+            summary["mean_error_ratio_vs_rtn"] = report["mean_error_ratio_vs_rtn"]
+            summary["mean_alpha"] = sum(p["alpha"] for p in report["projections"]) / len(report["projections"])
         yield summary
 
 
@@ -245,7 +253,7 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
         sets = [closed_set(r) for r in records]
         margins = vision_answer_margins(loaded, images, [r["question"] for r in records], [g for g, _ in sets],
                                         [a for _, a in sets], batch_size=config.batch_size)
-        needs_calibration = any(s["method"] == "wanda" for s in config.compressions)
+        needs_calibration = any(s["method"] in CALIBRATED for s in config.compressions)
         batches = calibration_batches(loaded, calibration, config.calibration_batch_size) if needs_calibration else None
         rows, reports = [], {}
         for spec in [None, *config.compressions]:
@@ -256,7 +264,7 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
                 condition = condition_name(spec)
                 with compressed(loaded, spec, batches, config) as reports[condition]:
                     answers = evaluate(loaded, records, images, config)
-            fraction = 1.0 if spec["method"] == "dense" else (None if spec["method"] == "rtn" else float(spec["level"]))
+            fraction = 1.0 if spec["method"] == "dense" else (None if spec["method"] in QUANTIZERS else float(spec["level"]))
             for r, (text, parsed), m in zip(records, answers, margins, strict=True):
                 rows.append({"condition": condition, "method": spec["method"], "scope": spec["scope"],
                              "level": spec["level"], "retained_fraction": fraction, "id": r["id"],

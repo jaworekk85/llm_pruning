@@ -243,6 +243,108 @@ class _Captured(Exception):
     pass
 
 
+def validate_calibration(model, stack, batches):
+    """Check calibration batches for ``stack``; returns them as a nonempty list."""
+    batches = list(batches)
+    if not batches:
+        raise ValueError("Calibration batches must be nonempty")
+    text_config = getattr(model.config, "text_config", model.config)
+    limit = getattr(text_config, "max_position_embeddings", None)
+    for batch in batches:
+        if set(batch) - stack.inputs or not BASE_INPUTS <= set(batch):
+            raise ValueError("Calibration requires input_ids and attention_mask; no cache or labels")
+        ids, mask = batch["input_ids"], batch["attention_mask"]
+        if ids.ndim != 2 or ids.shape != mask.shape or not ((mask == 0) | (mask == 1)).all() or not mask.bool().any(dim=1).all():
+            raise ValueError("Calibration requires matching [batch, tokens] inputs and binary nonempty masks")
+        if limit is not None and ids.shape[1] > limit:
+            raise ValueError("Calibration exceeds context length; truncation is not allowed")
+    return batches
+
+
+def capture_block_inputs(model, stack, batches):
+    """Inputs of the stack's first block per batch, on CPU: ([(hidden, kwargs)], token masks).
+
+    Masks are None for packed stacks (no padding: every token counts).
+    """
+    device = next(model.parameters()).device
+    cached = []
+
+    def capture(module, args, kwargs):
+        if args:
+            if len(args) != 1:
+                raise ValueError("Unexpected positional decoder arguments")
+            hidden = args[0]
+        else:
+            kwargs = dict(kwargs)
+            hidden = kwargs.pop("hidden_states")
+        cached.append((hidden.detach().cpu(), _move(kwargs, "cpu")))
+        raise _Captured()
+
+    handle = stack.layers[0].register_forward_pre_hook(capture, with_kwargs=True)
+    try:
+        for batch in batches:
+            try:
+                model(**_move(batch, device), use_cache=False)
+            except _Captured:
+                pass
+    finally:
+        handle.remove()
+    if len(cached) != len(batches):
+        raise ValueError("Calibration failed to capture every batch")
+    masks = [None if stack.packed else batch["attention_mask"].bool().cpu() for batch in batches]
+    return cached, masks
+
+
+def collect_projection_inputs(layer, group, cached, masks, on_input):
+    """Run ``layer`` on every cached batch; call ``on_input(name, rows)`` with each projection's
+    real (unpadded) input rows as float32 [tokens, width]. Every projection must run once per batch."""
+    device = next(layer.parameters()).device
+    calls = {name: 0 for name in group}
+    current = {"mask": None}
+
+    def hook_for(name):
+        def collect(module, args, kwargs):
+            value = args[0] if args else kwargs["input"]
+            mask = current["mask"]
+            if mask is None:
+                if value.ndim != 2:
+                    raise ValueError("Unexpected packed projection input shape")
+                real = value.detach().float()
+            else:
+                if value.shape[:2] != mask.shape or value.ndim != 3:
+                    raise ValueError("Unexpected projection input shape")
+                real = value.detach()[mask].float()
+            if not torch.isfinite(real).all():
+                raise ValueError("Non-finite calibration activation")
+            on_input(name, real)
+            calls[name] += 1
+        return collect
+
+    handles = []
+    try:
+        for name, module in group.items():
+            handles.append(module.register_forward_pre_hook(hook_for(name), with_kwargs=True))
+        for (hidden, kwargs), mask in zip(cached, masks, strict=True):
+            current["mask"] = None if mask is None else mask.to(device)
+            layer(hidden.to(device), **_move(kwargs, device))
+    finally:
+        for handle in handles:
+            handle.remove()
+    if any(count != len(cached) for count in calls.values()):
+        raise ValueError("Missing or repeated projection during calibration")
+
+
+def propagate_block(layer, cached):
+    """Outputs of ``layer`` for every cached batch (CPU), keeping the block kwargs."""
+    device = next(layer.parameters()).device
+    updated = []
+    for hidden, kwargs in cached:
+        output = layer(hidden.to(device), **_move(kwargs, device))
+        next_hidden = output[0] if isinstance(output, tuple) else output
+        updated.append((next_hidden.detach().cpu(), kwargs))
+    return updated
+
+
 class WandaPruning:
     """One pruning point per context; CPU backups restore weights even on failure.
 
@@ -306,87 +408,23 @@ class WandaPruning:
         # Validate before any forward or mutation, including empty calibration.
         wanda_indices(torch.ones(1, 1), torch.ones(1), sparsity)
         protected = self._validated_protection(protected, sparsity)
-        batches = list(batches)
-        if not batches:
-            raise ValueError("Calibration batches must be nonempty")
-        for batch in batches:
-            if set(batch) - self.stack.inputs or not BASE_INPUTS <= set(batch):
-                raise ValueError("Calibration requires input_ids and attention_mask; no cache or labels")
-            ids, mask = batch["input_ids"], batch["attention_mask"]
-            if ids.ndim != 2 or ids.shape != mask.shape or not ((mask == 0) | (mask == 1)).all() or not mask.bool().any(dim=1).all():
-                raise ValueError("Calibration requires matching [batch, tokens] inputs and binary nonempty masks")
-            text_config = getattr(self.model.config, "text_config", self.model.config)
-            limit = getattr(text_config, "max_position_embeddings", None)
-            if limit is not None and ids.shape[1] > limit:
-                raise ValueError("Calibration exceeds context length; truncation is not allowed")
+        batches = validate_calibration(self.model, self.stack, batches)
         self.applied = True
         method = "wanda_sequential_v1" if protected is None else "wanda_sequential_protected_v1"
         if sparsity == 0:
             self.report = {"method": method, "requested_sparsity": 0, "projections": []}
             return self.report
         device = next(self.model.parameters()).device
-        cached = []
-
-        def capture(module, args, kwargs):
-            if args:
-                if len(args) != 1:
-                    raise ValueError("Unexpected positional decoder arguments")
-                hidden = args[0]
-            else:
-                kwargs = dict(kwargs)
-                hidden = kwargs.pop("hidden_states")
-            cached.append((hidden.detach().cpu(), _move(kwargs, "cpu")))
-            raise _Captured()
-
-        handle = self.stack.layers[0].register_forward_pre_hook(capture, with_kwargs=True)
-        try:
-            for batch in batches:
-                try:
-                    self.model(**_move(batch, device), use_cache=False)
-                except _Captured:
-                    pass
-        finally:
-            handle.remove()
-        if len(cached) != len(batches):
-            raise ValueError("Calibration failed to capture every batch")
-        # Packed stacks (vision patches) have no padding: every captured token counts.
-        masks = [None if self.stack.packed else batch["attention_mask"].bool().cpu() for batch in batches]
+        cached, masks = capture_block_inputs(self.model, self.stack, batches)
         del batches
         report = []
         for layer, group in zip(self.stack.layers, self.groups, strict=True):
             squares = {name: torch.zeros(module.in_features, device=device, dtype=torch.float32) for name, module in group.items()}
-            calls = {name: 0 for name in group}
-            current_mask = None
 
-            def hook_for(name):
-                def collect(module, args, kwargs):
-                    value = args[0] if args else kwargs["input"]
-                    if current_mask is None:
-                        if value.ndim != 2:
-                            raise ValueError("Unexpected packed projection input shape")
-                        real = value.detach().float()
-                    else:
-                        if value.shape[:2] != current_mask.shape or value.ndim != 3:
-                            raise ValueError("Unexpected projection input shape")
-                        real = value.detach()[current_mask].float()
-                    if not torch.isfinite(real).all():
-                        raise ValueError("Non-finite calibration activation")
-                    squares[name].add_(real.square().sum(dim=0))
-                    calls[name] += 1
-                return collect
+            def accumulate(name, real):
+                squares[name].add_(real.square().sum(dim=0))
 
-            handles = []
-            try:
-                for name, module in group.items():
-                    handles.append(module.register_forward_pre_hook(hook_for(name), with_kwargs=True))
-                for (hidden, kwargs), mask in zip(cached, masks, strict=True):
-                    current_mask = None if mask is None else mask.to(device)
-                    layer(hidden.to(device), **_move(kwargs, device))
-            finally:
-                for handle in handles:
-                    handle.remove()
-            if any(count != len(cached) for count in calls.values()):
-                raise ValueError("Missing or repeated projection during calibration")
+            collect_projection_inputs(layer, group, cached, masks, accumulate)
             for name, module in group.items():
                 self.backups.append((module, module.weight.detach().cpu().clone()))
                 norm = squares[name].sqrt()
@@ -410,12 +448,7 @@ class WandaPruning:
                 report.append({"module": name, "weight_elements": module.weight.numel(), "selected_zero_elements": removed,
                                "nonzero_elements": int(torch.count_nonzero(module.weight)), "zero_pattern_sha256": digest, **extra})
             # The next block sees the effect of every already-pruned block.
-            updated = []
-            for hidden, kwargs in cached:
-                output = layer(hidden.to(device), **_move(kwargs, device))
-                next_hidden = output[0] if isinstance(output, tuple) else output
-                updated.append((next_hidden.detach().cpu(), kwargs))
-            cached = updated
+            cached = propagate_block(layer, cached)
         self.report = {"method": method, "requested_sparsity": sparsity, "part": self.part, "projections": report,
                        "padding": "excluded", "ranking": "per_output_row_stable", "calibration": "sequential_blocks"}
         if protected is not None:
