@@ -6,6 +6,20 @@ data/results: [benchmark](composition_benchmark_design.md),
 [precision](composition_validation_plan.md), [runner](projects/icml2027.md).
 Implementation checkpoint: `0b52d96`; use latest `main` containing this handoff too.
 
+## Server facts and house rules (checked 2026-12-05)
+
+- Hardware: 2x NVIDIA L4, 23 GB each (BF16), driver 570 / CUDA 12.8; Python 3.11.2,
+  git, tmux, internet (Hugging Face reachable). Install a PyTorch CUDA 12.x build.
+- **Shared server**: another user runs Jupyter processes on both GPUs. Use **GPU 0 only**
+  (`export CUDA_VISIBLE_DEVICES=0`) unless agreed otherwise; check `nvidia-smi` first.
+  One run per GPU: two runs on one card spill into host memory and crawl.
+- **Shared disk**: ~94 GB free on `/` for all users (no quota, no separate data disk).
+  Budget ~30 GB (7B weights ~15 GB, env ~10 GB). One large model at a time; check
+  `df -h ~` before long runs and stop below ~20 GB free; delete unused model caches.
+- Long runs only inside `tmux` (they must survive VPN/SSH drops); log to a file.
+- Access: university VPN + SSH (VS Code Remote-SSH). OAuth logins that redirect to
+  `127.0.0.1:<port>` need that port forwarded (VS Code PORTS tab or `ssh -L`).
+
 ## Objective and present state
 
 Primary goal: main paper, ICML 2027 or IJCAI 2027 (undecided since 2026-11-28;
@@ -45,8 +59,8 @@ Local reference versions: Python 3.10.11, torch 2.6.0+cu124, transformers 5.5.0,
 tokenizers 0.22.2, numpy 2.2.6. These are verified local versions, not proof of a
 server/CUDA environment. `pyproject.toml` does not pin them. Record the actual
 server versions and resolve environment/test failures before research inference.
-Inspect GPU model, free VRAM, CUDA visibility and BF16 support. No specific server,
-GPU capacity, credentials or runtime estimate has been agreed in the repository.
+Inspect free VRAM, CUDA visibility and BF16 support on GPU 0 (server facts above).
+No credentials or runtime estimate are stored in the repository.
 
 ## 2. Regenerate data omitted from Git
 
