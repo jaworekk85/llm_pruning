@@ -3,7 +3,7 @@ import ast
 from pathlib import Path
 
 CORE = Path(__file__).resolve().parents[1] / "src" / "llm_pruning"
-PROJECT_MARKERS = ("icml2027", "ijcai", "ijcnn")
+PROJECT_MARKERS = ("icml2027", "iccv", "ijcai", "ijcnn")
 
 
 def test_core_never_imports_experiments_or_names_a_project():

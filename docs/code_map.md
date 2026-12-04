@@ -32,6 +32,8 @@ Read the named module for a task; avoid opening datasets/results wholesale.
 | `compression_frontier.py` | Prompt-only discovery calibration and held-out per-value/non-target/explicit-core quality at fixed independent pruning budgets. |
 | `organization_diagnostics.py` | Discovery-only activation/causal vectors, concentration, overlap and repeated-run stability with coverage and signed-score preservation. |
 | `answer_margins.py`, `margin_analysis.py` | Closed-set teacher-forced answer margins (gold vs best alternative); margin-matched and margin-adjusted (ridge logistic) damage contrasts with cluster bootstrap. See `docs/composition_validation_plan.md`. |
+| `scenes.py` | Deterministic synthetic coloured-shape scenes: JSON specs, non-overlapping layouts, fingerprints, PIL rendering (`shapes_v1`). |
+| `vision_language.py` | Image+text→text models: loading, chat-formatted single-image prompts, greedy short answers, teacher-forced answer log-probs and closed-set margins. |
 | `token_audit.py` | Tokenizer-only audit of short-answer prompts: exact formatted lengths per group, context fit with reserved generation tokens, answer-boundary merges and multi-character answer tokens. |
 | `short_answers.py` | Strict integer parsing, plain/native prompt formatting, greedy generation with left-padding/context guards. |
 | `linked_tasks.py` | Linked QA metadata on `PromptRecord`, full source/fact/episode split audit, staged inputs and decisions. |
@@ -51,6 +53,7 @@ Read the named module for a task; avoid opening datasets/results wholesale.
 | `icml2027/audit_composition_tokens.py` | Tokenizer/config-only audit of a composition dataset for a pinned model (static + gold-staged prompts, calibration token pools); `--model-name/--revision/--dataset-path` overrides. |
 | `icml2027/plan_composition_precision.py` | Offline independent-source-group size scenarios, known-range bounds and assumed-SD power approximations; no inference. See `docs/composition_validation_plan.md`. |
 | `icml2027/run_composition_screen.py`, `composition_config.py` | Integer generation/Wanda screen, exact calibration token budgets, staged evaluation, artifacts and frozen test lock; no-model preflight. See `docs/projects/icml2027.md`. |
+| `iccv2027/binding_scenes.py`, `build_binding_scenes.py`, `run_binding_baseline.py` | Attribute-binding benchmark (constituent/binding/isolated-control probes) and dense VLM competence check with margins. See `docs/projects/iccv2027.md`. |
 | `collect_component_activations.py` | MC target-aware head/MLP-group collection; shared baseline config + collection flags; exclusive artifacts and `--validate-only`. See `docs/component_activations.md`. |
 | `evaluate_component_masks.py` | Held-out MC mask runner from a discovery run; provenance preflight, controls, paired outputs and exclusive artifacts. See `docs/component_causal_evaluation.md`. |
 | `analyze_mask_uncertainty.py` | Analyze saved paired deltas without inference; fresh artifacts, intervals and pilot precision estimates. |
@@ -67,4 +70,4 @@ Read the named module for a task; avoid opening datasets/results wholesale.
 | `import_mmlu_mc.py`, `import_sciq_mc.py`, `build_qa_v1.py` | Benchmark imports and deterministic QA seed builder. |
 | `validate_prompts.py`, `validate_choice_prompts.py` | Existing metadata validation entrypoints. |
 
-`tests/` contains cheap core/offline pipeline checks. `configs/experiments/icml2027/` contains the first runner configuration. `docs/projects/icml2027.md` describes its limits and next steps.
+`tests/` contains cheap core/offline pipeline checks. `configs/experiments/icml2027/` and `configs/experiments/iccv2027/` contain runner configurations. `docs/projects/icml2027.md` describes its limits and next steps.

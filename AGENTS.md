@@ -12,7 +12,8 @@ core code so the next question can reuse it, and keep question-specific logic in
 `experiments/`, `configs/` and project docs.
 Current application: main paper for **ICML 2027 or IJCAI 2027** (venue undecided),
 currently composition under pruning (unconfirmed). Organization→compressibility is
-secondary. UCT collaboration is on hold (not closed); Waikato streaming is
+secondary. Side application (ICCV 2027, binding under compression) uses only time the
+main paper is blocked: `docs/projects/iccv2027.md`. UCT collaboration is on hold (not closed); Waikato streaming is
 independent; partner scope not agreed. Venue facts: `docs/research_strategy.md`.
 
 `docs/README.md` routes each question to its owning document and historical versions.

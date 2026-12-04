@@ -1,19 +1,17 @@
-# Status — 2026-12-02
+# Status — 2026-12-04
 
-Main paper: ICML 2027 or IJCAI 2027 (undecided).
-UCT collaboration on hold (not closed); Waikato independent. See strategy §Venues.
+Main paper: ICML 2027 or IJCAI 2027 (undecided). UCT on hold (not closed); Waikato
+independent (strategy §Venues). Side, blocked time only: ICCV, `docs/projects/iccv2027.md`.
 
 ## Current state
 
-Phase 1 engineering complete; benchmark scientific acceptance pending.
-No pretrained research run, confirmed compression effect or test-set result.
+Phase 1 engineering complete; benchmark acceptance pending; no pruning run, effect or test result.
 Available: linked integer generation, staged/oracle controls, reference-only
 analysis, complete behavioral-probe groups, Wanda and frozen-protocol checks.
-Other framework tools: `docs/code_map.md`; task design: `docs/composition_benchmark_design.md`.
 
 ## Verified
 
-- Last code verification (2026-12-02): 341 tests passed offline on CPU; tiny models only.
+- Last code verification (2026-12-04): 346 tests passed offline on CPU; tiny models only.
 - New generic tool: component-protected Wanda with per-matrix matched budgets and
   random/layer-cost-matched controls, plus discovery-only answer-loss probes that select
   components to protect, and a validation protected-composition screen
@@ -36,5 +34,7 @@ Next: 7B on the server; report the dense gap per model. 3B is a pilot, not the t
 Novelty refresh 2026-12-02: dense answer-margin control required; tools implemented, unrun.
 
 Factual closed-book track (SOCRATES): design only, `docs/factual_composition_design.md`.
+ICCV side: binding benchmark + dense VLM runner built (Qwen2-VL-2B, fits laptop), unrun;
+next is the dense competence gate when the GPU is free. Tools: `docs/code_map.md`.
 Limits: exploratory uncertainty/point flags; context use ≠ factual storage;
 masks ≠ physical compression; targeted restoration and confirmation analysis pending.
