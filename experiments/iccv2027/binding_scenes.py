@@ -20,9 +20,13 @@ import json
 import random
 from pathlib import Path
 
-from llm_pruning.scenes import COLORS, RENDERER_VERSION, SHAPES, Scene, SceneObject, render_scene, sample_positions
+from llm_pruning.scenes import COLORS, RENDERER_VERSION, Scene, SceneObject, render_scene, sample_positions
 
-BENCHMARK_VERSION = "binding_scenes_v1"
+# v1 included the diamond, a rotated square that the dense model confuses with squares
+# (lure errors were shape confusion, not binding); v2 replaces it with a cross.
+SHAPE_SETS = {"binding_scenes_v1": ("circle", "square", "triangle", "diamond", "star"),
+              "binding_scenes_v2": ("circle", "square", "triangle", "star", "cross")}
+BENCHMARK_VERSION = "binding_scenes_v2"
 SPLITS = ("discovery", "validation", "test")
 VARIANTS = ("shape_present", "shape_absent", "color_present", "color_absent",
             "conjunction_true", "conjunction_lure", "color_query", "color_query_isolated")
@@ -34,17 +38,22 @@ EXPECTED_YES_NO = {"shape_present": "yes", "shape_absent": "no", "color_present"
 YES_NO_SUFFIX = " Answer with yes or no."
 COLOR_SUFFIX = " Answer with one word."
 SPLIT_SEED_OFFSET = {"discovery": 0, "validation": 1, "test": 2}
-DATASET_INFO = {"benchmark_version": BENCHMARK_VERSION, "renderer_version": RENDERER_VERSION}
+
+
+def dataset_info(version=BENCHMARK_VERSION):
+    if version not in SHAPE_SETS:
+        raise ValueError(f"Unknown benchmark version: {version}")
+    return {"benchmark_version": version, "renderer_version": RENDERER_VERSION, "shapes": list(SHAPE_SETS[version])}
 
 
 def _article(word):
     return "an" if word[0] in "aeiou" else "a"
 
 
-def make_scene(rng, n_objects, *, width=336, height=336, size=72):
-    if not 2 <= n_objects <= min(len(SHAPES), len(COLORS)) - 1:
+def make_scene(rng, n_objects, *, shapes, width=336, height=336, size=72):
+    if not 2 <= n_objects <= min(len(shapes), len(COLORS)) - 1:
         raise ValueError("n_objects must be >= 2 and leave an absent shape and colour")
-    shapes = rng.sample(SHAPES, n_objects)
+    shapes = rng.sample(shapes, n_objects)
     colors = rng.sample(sorted(COLORS), n_objects)
     positions = sample_positions(rng, n_objects, width=width, height=height, size=size)
     return Scene(width, height, tuple(SceneObject(s, c, x, y, size) for s, c, (x, y) in zip(shapes, colors, positions)))
@@ -61,13 +70,13 @@ def gold_answer(scene, probe, answer_type):
     return "yes" if present else "no"
 
 
-def group_records(scene, target, *, split, group_id, rng):
+def group_records(scene, target, *, split, group_id, rng, shapes):
     """The eight probes for one scene and target index."""
     if len(scene.objects) < 2:
         raise ValueError("Binding probes need at least two objects")
     obj = scene.objects[target]
     others = [o for i, o in enumerate(scene.objects) if i != target]
-    absent_shape = rng.choice([s for s in SHAPES if s not in {o.shape for o in scene.objects}])
+    absent_shape = rng.choice([s for s in shapes if s not in {o.shape for o in scene.objects}])
     absent_color = rng.choice([c for c in sorted(COLORS) if c not in {o.color for o in scene.objects}])
     lure_color = rng.choice(others).color
     specs = {
@@ -97,7 +106,8 @@ def group_records(scene, target, *, split, group_id, rng):
     return records
 
 
-def build_records(*, groups_per_split, object_counts=(2, 3, 4), seed=2027):
+def build_records(*, groups_per_split, object_counts=(2, 3, 4), seed=2027, version=BENCHMARK_VERSION):
+    shapes = tuple(dataset_info(version)["shapes"])
     if groups_per_split < 1 or not object_counts:
         raise ValueError("Need at least one group and one object count")
     records = []
@@ -105,9 +115,9 @@ def build_records(*, groups_per_split, object_counts=(2, 3, 4), seed=2027):
         rng = random.Random(seed * 10 + SPLIT_SEED_OFFSET[split])
         for index in range(groups_per_split):
             n = object_counts[index % len(object_counts)]
-            scene = make_scene(rng, n)
+            scene = make_scene(rng, n, shapes=shapes)
             group_id = f"{split}.g{index:04d}.n{n}"
-            records += group_records(scene, rng.randrange(n), split=split, group_id=group_id, rng=rng)
+            records += group_records(scene, rng.randrange(n), split=split, group_id=group_id, rng=rng, shapes=shapes)
     validate_records(records)
     return records
 

@@ -21,7 +21,7 @@ for path in (REPO_ROOT, REPO_ROOT / "src"):
 
 import torch
 
-from experiments.iccv2027.binding_scenes import (DATASET_INFO, VARIANTS, closed_set, load_jsonl, parse_answer,
+from experiments.iccv2027.binding_scenes import (VARIANTS, closed_set, load_jsonl, parse_answer,
                                                  record_image, validate_records)
 from llm_pruning.run_artifacts import RunArtifacts, file_fingerprint
 from llm_pruning.vision_language import (SCORE_DEFINITION, generate_vision_answers, load_vision_model,
@@ -70,6 +70,17 @@ class BindingBaselineConfig:
         return cls(**data)
 
 
+def dataset_provenance(config):
+    """Benchmark version/shapes from the dataset build manifest (written by build_binding_scenes.py)."""
+    manifest = Path(config.dataset_path).parent / "manifest.json"
+    if not manifest.exists():
+        raise ValueError(f"Dataset build manifest missing: {manifest}")
+    built = json.loads(manifest.read_text(encoding="utf-8"))
+    if built.get("status") != "complete":
+        raise ValueError("Dataset build is not complete")
+    return {k: built["config"][k] for k in ("benchmark_version", "renderer_version", "shapes") if k in built["config"]}
+
+
 def select_records(config):
     records = load_jsonl(config.dataset_path)
     validate_records(records)
@@ -104,7 +115,7 @@ def run_baseline(config, results_root=REPO_ROOT / "results"):
     if not config.fixture_run and config.revision is None:
         raise ValueError("Pin an immutable model revision before a pretrained research run")
     with RunArtifacts(output, REPO_ROOT, asdict(config), run_kind="binding_dense_baseline",
-                      dataset={**file_fingerprint(Path(config.dataset_path)), **DATASET_INFO},
+                      dataset={**file_fingerprint(Path(config.dataset_path)), **dataset_provenance(config)},
                       model={"identifier": config.model_name, "requested_revision": config.revision},
                       measurement_definitions={"margin": "gold minus best closed-set alternative; " + SCORE_DEFINITION,
                                                "parse": "first word in the closed answer set, else wrong"},

@@ -14,22 +14,26 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 for path in (REPO_ROOT, REPO_ROOT / "src"):
     sys.path.insert(0, str(path))
 
-from experiments.iccv2027.binding_scenes import (DATASET_INFO, VARIANTS, build_records, record_image,
+from experiments.iccv2027.binding_scenes import (BENCHMARK_VERSION, SHAPE_SETS, VARIANTS, build_records,
+                                                 dataset_info, record_image,
                                                  write_jsonl)
 from llm_pruning.run_artifacts import RunArtifacts, file_fingerprint
 
 
-def build_dataset(output_dir, *, groups_per_split=192, object_counts=(2, 3, 4), seed=2027, preview=0):
+def build_dataset(output_dir, *, groups_per_split=192, object_counts=(2, 3, 4), seed=2027, preview=0,
+                  version=BENCHMARK_VERSION):
     output_dir = Path(output_dir)
     if output_dir.exists():
         raise FileExistsError(f"Dataset directory already exists: {output_dir}")
-    records = build_records(groups_per_split=groups_per_split, object_counts=tuple(object_counts), seed=seed)
-    config = {**DATASET_INFO, "groups_per_split": groups_per_split, "object_counts": list(object_counts),
+    info = dataset_info(version)
+    records = build_records(groups_per_split=groups_per_split, object_counts=tuple(object_counts), seed=seed,
+                            version=version)
+    config = {**info, "groups_per_split": groups_per_split, "object_counts": list(object_counts),
               "seed": seed, "preview": preview}
     with RunArtifacts(output_dir, REPO_ROOT, config, run_kind="binding_scenes_dataset") as run:
         write_jsonl(output_dir / "records.jsonl", records)
         groups = {r["source_group_id"]: r for r in records}
-        audit = {**DATASET_INFO,
+        audit = {**info,
                  "groups_per_split": dict(Counter(r["split"] for r in groups.values())),
                  "groups_per_object_count": dict(Counter(str(r["n_objects"]) for r in groups.values())),
                  "color_query_answers": dict(Counter(r["answer"] for r in records if r["variant"] == "color_query")),
@@ -42,7 +46,7 @@ def build_dataset(output_dir, *, groups_per_split=192, object_counts=(2, 3, 4), 
                 if r["variant"] in ("shape_present", "color_query_isolated"):
                     record_image(r).save(output_dir / "preview" / f"{r['id']}.png")
         run.complete(["# Binding scenes benchmark", "", "Status: complete; no model inference.",
-                      f"Version {DATASET_INFO['benchmark_version']}, renderer {DATASET_INFO['renderer_version']}; "
+                      f"Version {info['benchmark_version']}, renderer {info['renderer_version']}; shapes {info['shapes']}; "
                       f"records: {len(records)}.",
                       f"Source groups per split: {audit['groups_per_split']}; per object count: "
                       f"{audit['groups_per_object_count']}.",
@@ -59,10 +63,12 @@ def main():
     parser.add_argument("--groups-per-split", type=int, default=192)
     parser.add_argument("--object-counts", type=int, nargs="+", default=[2, 3, 4])
     parser.add_argument("--seed", type=int, default=2027)
+    parser.add_argument("--version", choices=sorted(SHAPE_SETS), default=BENCHMARK_VERSION)
     parser.add_argument("--preview", type=int, default=0, help="Save PNGs for the first N discovery groups")
     args = parser.parse_args()
     path = build_dataset(args.output_dir, groups_per_split=args.groups_per_split,
-                         object_counts=args.object_counts, seed=args.seed, preview=args.preview)
+                         object_counts=args.object_counts, seed=args.seed, preview=args.preview,
+                         version=args.version)
     print((path.parent / "summary.md").read_text(encoding="utf-8"), end="")
 
 

@@ -2,7 +2,8 @@
 
 A scene is a JSON-ready list of coloured shapes on a plain background. Rendering is a
 pure function of the specification, so datasets can store specs instead of images.
-Bump ``RENDERER_VERSION`` whenever the drawing changes.
+Bump ``RENDERER_VERSION`` whenever an existing shape's drawing changes; adding a shape
+is additive. ``SHAPES`` lists drawable shapes; task builders choose their own subsets.
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ from dataclasses import asdict, dataclass
 RENDERER_VERSION = "shapes_v1"
 COLORS = {"red": (220, 30, 30), "green": (30, 160, 50), "blue": (30, 70, 220),
           "yellow": (240, 210, 20), "purple": (140, 40, 170), "orange": (245, 130, 20)}
-SHAPES = ("circle", "square", "triangle", "diamond", "star")
+SHAPES = ("circle", "square", "triangle", "diamond", "star", "cross")
 BACKGROUND = (245, 245, 245)
 
 
@@ -96,6 +97,10 @@ def _polygon(shape: str, x: float, y: float, r: float):
             angle = -math.pi / 2 + k * math.pi / 5
             points.append((x + radius * math.cos(angle), y + radius * math.sin(angle)))
         return points
+    if shape == "cross":  # plus sign; arm half-width 0.3 r
+        w = r * 0.3
+        return [(x - w, y - r), (x + w, y - r), (x + w, y - w), (x + r, y - w), (x + r, y + w), (x + w, y + w),
+                (x + w, y + r), (x - w, y + r), (x - w, y + w), (x - r, y + w), (x - r, y - w), (x - w, y - w)]
     raise ValueError(shape)
 
 

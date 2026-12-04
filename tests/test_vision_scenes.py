@@ -100,9 +100,20 @@ def test_binding_dataset_and_dense_runner(tmp_path, tiny_vlm):
         rows = list(csv.DictReader(handle))
     assert len(rows) == 16 and all(r["margin"] not in ("", None) for r in rows)
     manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["status"] == "complete" and manifest["dataset"]["benchmark_version"] == "binding_scenes_v1"
+    assert manifest["status"] == "complete" and manifest["dataset"]["benchmark_version"] == "binding_scenes_v2"
     assert len((output / "summary.md").read_text(encoding="utf-8").splitlines()) <= 40
     with pytest.raises(ValueError):
         BindingBaselineConfig("x", str(path), "m", split="test")
     with pytest.raises(ValueError):
         run_baseline(BindingBaselineConfig("y", str(path), "real/model"), tmp_path / "results")  # unpinned
+
+
+def test_benchmark_versions_fix_their_shape_sets():
+    from experiments.iccv2027.binding_scenes import SHAPE_SETS
+    for version, shapes in SHAPE_SETS.items():
+        records = build_records(groups_per_split=9, seed=3, version=version)
+        used = {o["shape"] for r in records for o in r["scene"]["objects"]} | {r["probe"].get("shape") for r in records}
+        assert used - {None} <= set(shapes)
+    assert "diamond" not in SHAPE_SETS["binding_scenes_v2"] and "cross" not in SHAPE_SETS["binding_scenes_v1"]
+    with pytest.raises(ValueError):
+        build_records(groups_per_split=1, version="binding_scenes_v0")
