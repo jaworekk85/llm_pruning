@@ -34,7 +34,7 @@ Next: 7B on the server; report the dense gap per model. 3B is a pilot, not the t
 Novelty refresh 2026-12-02: dense answer-margin control required; tools implemented, unrun.
 
 Factual closed-book track (SOCRATES): design only, `docs/factual_composition_design.md`.
-ICCV side: Qwen2-VL-2B dense gate passed on binding v2 (discovery; diamond confound removed,
-lure .97, shape-present .94 weakest). Next: pruning screen. `docs/projects/iccv2027.md`.
+ICCV side: Qwen2-VL-2B gate passed (binding v2); Wanda screen (validation): lure .97→.81 at
+50% retained, false "yes", constituents and colour queries flat. `docs/projects/iccv2027.md`.
 Limits: exploratory uncertainty/point flags; context use ≠ factual storage;
 masks ≠ physical compression; targeted restoration and confirmation analysis pending.
