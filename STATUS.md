@@ -11,7 +11,7 @@ analysis, complete behavioral-probe groups, Wanda and frozen-protocol checks.
 
 ## Verified
 
-- Last code verification (2026-12-04): 366 tests passed offline on CPU; tiny models only.
+- Server env (2026-12-05): torch 2.6.0+cu124, transformers 5.26.0; 366 tests passed; GPU 0 BF16 OK.
 - New generic tool: component-protected Wanda with per-matrix matched budgets and
   random/layer-cost-matched controls, plus discovery-only answer-loss probes that select
   components to protect, and a validation protected-composition screen
@@ -22,15 +22,15 @@ analysis, complete behavioral-probe groups, Wanda and frozen-protocol checks.
 
 ## Next task
 
-On the GPU server follow `docs/server_handoff.md`: environment, ignored-data rebuild,
-pin/cache model+tokenizer, then `--baseline-only`. Review dense answers/probes before
-expanding validation or running the pruning grid. No large run without explicit scope.
+Server (`docs/server_handoff.md`): env+data done, 7B cached at a09a354, token audit passed;
+Dense 8/128-group runs done (below). Scope the pruning grid with the user before running.
 Local 3B dense baseline (2026-12-02, validation, 128 groups, `..._local3b_128.json`):
 A .95, B .97, staged .95, oracle .96, composed .73 -> fails the .90 gate; no pruning run.
-Composed errors mostly stop at the intermediate code (111/155; rows layout 34% vs
-sentences 14%). Discovery, `question_style` plain vs answer_cue_v1: composed .76 vs .79
-(paired 4 vs 8 discordant; noise), staged .97/.98: wording does not close the gap.
-Next: 7B on the server; report the dense gap per model. 3B is a pilot, not the target.
+Composed errors mostly stop at the intermediate (111/155; rows 34% vs sentences 14%).
+Discovery plain vs answer_cue_v1: composed .76 vs .79 (noise); wording does not close the gap.
+7B server dense, 128 val groups (`lookup_server_validation_128_001_dense`, 2026-12-05): A .98,
+B 1.0, composed .96, staged .98, oracle .98, malformed 0; passes .90 point gate; 4/5 composed
+errors = intermediate code. Probes both-correct .90-.95. Eval 326 s. Next: scope Wanda screen.
 Novelty refresh 2026-12-02: dense answer-margin control required; tools implemented, unrun.
 
 Factual closed-book track (SOCRATES): design only, `docs/factual_composition_design.md`.

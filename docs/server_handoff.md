@@ -51,7 +51,8 @@ PyTorch build for that server, then install the project and test dependencies:
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install -e '.[dev]'
+python -m pip install -r requirements-cuda-cu124.txt
+python -m pip install -e '.[dev,vision]'   # vision: tests/test_standard_vqa.py needs pyarrow
 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python -m pytest -q -x
 ```
 
@@ -61,6 +62,9 @@ server/CUDA environment. `pyproject.toml` does not pin them. Record the actual
 server versions and resolve environment/test failures before research inference.
 Inspect free VRAM, CUDA visibility and BF16 support on GPU 0 (server facts above).
 No credentials or runtime estimate are stored in the repository.
+Server env (2026-12-05, `.venv`, 5.5 GB): Python 3.11.2, torch 2.6.0+cu124, torchvision
+0.21.0, transformers 5.26.0, tokenizers 0.23.3, numpy 2.4.6, huggingface_hub 2.6.0;
+GPU 0 BF16 OK, 21.6 GiB free; offline suite 366 passed.
 
 ## 2. Regenerate data omitted from Git
 
