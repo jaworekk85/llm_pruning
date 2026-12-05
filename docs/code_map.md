@@ -49,6 +49,7 @@ Read the named module for a task; avoid opening datasets/results wholesale.
 | `icml2027/build_composition_data.py`, `composition_data.py` | Deterministic context-supplied data or numeric-fact import; split source groups before variants; fresh manifests. |
 | `icml2027/build_controlled_composition.py`, `controlled_composition.py` | Research feasibility candidate: shared-evidence lookup→lookup / lookup→addition, executable labels, complete paired probes, expansion preserving splits; difficulty knobs `items` (confusable entities) and `filler` (lure-free irrelevant facts); wording `question_style`. See `docs/composition_benchmark_design.md`. |
 | `icml2027/composition_controls.py` | Reference-only primary estimates and separate behavioral sensitivity/invariance probe readouts. |
+| `icml2027/analyze_composition_errors.py` | Exploratory feature/fragility analysis of composed failures after pruning (CPU): generator features, dense margins, Firth model, per-episode fragility. |
 | `icml2027/compute_composition_margins.py`, `analyze_composition_margins.py` | Dense answer margins for the screen cohort (GPU) and the margin-controlled composed-vs-staged analysis of a finished screen (CPU). |
 | `icml2027/probe_composition_components.py` | Discovery-only component answer-loss probes on linked tasks; ranking and `selection.json` for protected pruning; `--validate-only`. |
 | `icml2027/run_protected_composition_screen.py` | Validation screen of plain vs selected vs matched random protection at each Wanda budget; selection provenance checks; `--validate-only`. |

@@ -276,3 +276,25 @@ def test_discovery_split_is_dense_baseline_only(tmp_path, tiny_loaded):
     with pytest.raises(ValueError, match='dense only'):
         run_screen(config, tmp_path / 'results')
     assert not (tmp_path / 'results').exists()
+
+
+@pytest.mark.parametrize('family', ['lookup_lookup', 'lookup_add'])
+def test_error_analysis_features_match_rendered_context(family):
+    from dataclasses import asdict
+    from experiments.icml2027.analyze_composition_errors import episode_features
+    records = [asdict(r) for r in build_controlled_benchmark(family=family, groups_per_split=8)
+               if r.metadata['case_role'] == 'reference' and r.metadata['variant'] == 'composed']
+    for record in records:
+        m = record['metadata']
+        f = episode_features(record)
+        lines = m['shared_context'].split('\n')
+        entity_line = next(i for i, line in enumerate(lines) if m['symbolic_case']['target_entity'] in line)
+        assert f['rows_layout'] == (m['template_id'] == 'rows')
+        assert lines[entity_line].split()[0] == m['symbolic_case']['entities'][f['entity_pos']][0]
+        if family == 'lookup_lookup':
+            code = m['gold_intermediate']
+            value_line = next(i for i, line in enumerate(lines)
+                              if line.startswith(f'Code {code} has') or line.startswith(f'{code} |'))
+            assert f['hop_lines'] == value_line - entity_line
+        else:
+            assert f['carry'] == m['carry']

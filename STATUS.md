@@ -18,20 +18,15 @@ Phase 1 done; 7B dense + exploratory Wanda validation screens (below); no test/c
 
 ## Next task
 
-Server env/data/7B a09a354 ready (`docs/server_handoff.md`).
-Wanda val 128 (12-05, exploratory, unadjusted; 2 modes x 3 seeds): keep .9/.75 ~dense; keep .5
-composed .88-.93 vs staged .98-1.0; keep .4 (`..._wanda_harsh_128_001`) A/B/staged .95-1.0,
-composed .76-.80, oracle .13-.21; keep .3 collapses (malformed up to .95). Margin control
-(`lookup_server_margin_analysis[_harsh]_128_001`): margins overlap (.945); matched composed-
-staged extra damage persists (.5: +.04-.10; .4: +.12-.22, all CI>0). Oracle has lowest dense
-margin (13.9 vs 17.7) and errors echo the intermediate. Ridge-logistic adjusted column is
-unreliable (near-separation; e.g. -5.4 where raw 0): fix before any confirmation.
-lookup_add dense (`add_server_128_001_dense`): B .56, staged .56 -> gate fails, no grid;
-B errors are wrong sums on 'Given an input of N units, what is k plus that input?'.
-Next: decide B prompt fix for lookup_add; fix adjusted model; plan test/confirmation protocol.
-Local 3B dense (12-02, val 128): composed .73 vs A/B/staged >=.95 -> fails .90 gate.
-7B dense val 128 (`lookup_server_validation_128_001_dense`): A .98, B 1.0, composed .96,
-staged/oracle .98, malformed 0; passes .90 gate.
+Server runs (7B a09a354, validation, exploratory): full log `docs/projects/icml2027_results.md`.
+lookup 7B dense: A .98, B 1.0, composed .96. Wanda keep .4 (2 modes x 3 seeds): A/B/staged
+>= .95, composed .76-.80, oracle .13-.21; margin-matched extra composed damage +.12-.22
+(keep .5: +.04-.10). Errors echo the intermediate; fragility is item-level, predicted by dense
+composed margin, not by layout/position features. Adjusted model now Firth (old ridge unreliable).
+lookup_add: B wording failed (.56); `direct_b_v1` B .99, composed .93; grid + margins running
+(queue `results/logs/queue_2026-12-05b.sh`, tmux `queueb`).
+Next: read lookup_add grid; difficulty sweep (items/filler); mechanistic look at second hop.
+Test/confirmation last, after the paper protocol is frozen on validation.
 
 Factual closed-book track (SOCRATES): design only, `docs/factual_composition_design.md`.
 ICCV side (Qwen2-VL-2B, exploratory): quantization (RTN/AWQ 3-bit) hurts binding, not controls, on

@@ -12,6 +12,7 @@ A routine fix does not need the research strategy, long spec or literature audit
 | New GPU server: setup and ordered commands | [Server handoff](server_handoff.md) |
 | Research priorities, phases and partner scope | [Research strategy](research_strategy.md) |
 | ICML runner contract, artifacts and lock | [ICML project](projects/icml2027.md) |
+| ICML server runs: configs, code, results, observations | [ICML run log](projects/icml2027_results.md) |
 | Task semantics, probes and scientific acceptance | [Benchmark design](composition_benchmark_design.md) |
 | Component-protected pruning contract | [Protected pruning](protected_pruning.md) |
 | Closed-book factual composition track (SOCRATES/MuSiQue) | [Factual composition design](factual_composition_design.md) |

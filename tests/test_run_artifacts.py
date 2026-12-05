@@ -58,3 +58,25 @@ def test_fingerprint_changes_with_file_content(tmp_path):
     assert first["sha256"] != second["sha256"]
     assert first["size_bytes"] == second["size_bytes"] == 3
     assert first["path"] == str(dataset.resolve())
+
+
+def test_dirty_git_state_records_changed_paths_and_diff_hash(tmp_path):
+    import subprocess
+    from llm_pruning.run_artifacts import git_metadata
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=tmp_path, check=True,
+                       capture_output=True)
+    git("init", "-q")
+    (tmp_path / "a.txt").write_text("one\n")
+    git("add", "a.txt")
+    git("commit", "-qm", "init")
+    clean = git_metadata(tmp_path)
+    assert clean["dirty"] is False and set(clean) == {"commit", "dirty"}
+    (tmp_path / "a.txt").write_text("two\n")
+    (tmp_path / "new.txt").write_text("x\n")
+    dirty = git_metadata(tmp_path)
+    assert dirty["dirty"] is True and dirty["commit"] == clean["commit"]
+    assert dirty["changed_paths"] == ["a.txt", "new.txt"]
+    assert len(dirty["tracked_diff_sha256"]) == 64
+    (tmp_path / "a.txt").write_text("three\n")
+    assert git_metadata(tmp_path)["tracked_diff_sha256"] != dirty["tracked_diff_sha256"]

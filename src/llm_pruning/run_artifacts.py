@@ -30,7 +30,14 @@ def git_metadata(repo_root: Path) -> dict[str, Any]:
         return result.stdout.strip()
 
     try:
-        return {"commit": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain"))}
+        status = git("status", "--porcelain")
+        metadata = {"commit": git("rev-parse", "HEAD"), "dirty": bool(status)}
+        if status:
+            # Which files differed, and a hash of the tracked diff, so a dirty run can be
+            # matched to the later commit that contains its code.
+            metadata["changed_paths"] = sorted(line.split(maxsplit=1)[1] for line in status.splitlines())[:200]
+            metadata["tracked_diff_sha256"] = hashlib.sha256(git("diff", "HEAD").encode()).hexdigest()
+        return metadata
     except (OSError, subprocess.SubprocessError):
         return {"commit": None, "dirty": None}
 
