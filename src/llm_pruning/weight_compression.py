@@ -25,7 +25,7 @@ import math
 
 import torch
 
-from .wanda import (capture_block_inputs, collect_projection_inputs, decoder_stack, projection_layers,
+from .wanda import (count_nonzero, capture_block_inputs, collect_projection_inputs, decoder_stack, projection_layers,
                     propagate_block, validate_calibration, wanda_indices)
 
 
@@ -90,7 +90,7 @@ class MagnitudePruning(_ReversibleWeights):
                 removed += indices.numel()
             digest = hashlib.sha256(module.weight.eq(0).cpu().numpy().tobytes()).hexdigest()
             report.append({"module": name, "weight_elements": module.weight.numel(), "selected_zero_elements": removed,
-                           "nonzero_elements": int(torch.count_nonzero(module.weight)), "zero_pattern_sha256": digest})
+                           "nonzero_elements": count_nonzero(module.weight), "zero_pattern_sha256": digest})
         self.report = {"method": self.method, "part": self.part, "requested_sparsity": sparsity,
                        "ranking": "per_output_row_stable_abs_weight", "projections": report}
         return self.report

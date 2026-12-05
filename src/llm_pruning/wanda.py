@@ -203,6 +203,14 @@ def projection_layers(model, part="language"):
     return groups
 
 
+def count_nonzero(tensor, chunk_elements=1 << 24):
+    """Nonzero count in chunks: a single count over a large embedding allocates
+    a full-size int64 temporary (4 GiB for a 7B vocabulary) and can OOM."""
+    flat = tensor.detach().reshape(-1)
+    return sum(int(torch.count_nonzero(flat[start:start + chunk_elements]))
+               for start in range(0, flat.numel(), chunk_elements))
+
+
 def model_cost(model, groups=None):
     """Count actual dense tensor storage and nonzeros separately, including ties."""
     groups = groups if groups is not None else projection_layers(model)
@@ -216,11 +224,11 @@ def model_cost(model, groups=None):
     projection_weights = [module.weight for group in groups for module in group.values()]
     return {
         "parameter_count": sum(t.numel() for t in parameters),
-        "nonzero_parameter_count": sum(int(torch.count_nonzero(t)) for t in parameters),
+        "nonzero_parameter_count": sum(count_nonzero(t) for t in parameters),
         "parameter_bytes": sum(t.numel() * t.element_size() for t in parameters),
         "resident_tensor_storage_bytes": sum(storage_bytes.values()),
         "prunable_parameter_count": sum(t.numel() for t in projection_weights),
-        "prunable_nonzero_count": sum(int(torch.count_nonzero(t)) for t in projection_weights),
+        "prunable_nonzero_count": sum(count_nonzero(t) for t in projection_weights),
         "storage_format": "dense",
     }
 
@@ -446,7 +454,7 @@ class WandaPruning:
                     extra = {"protected_elements": lines.count(tuple(module.weight.shape)), "reallocated_elements": reallocated}
                 digest = hashlib.sha256(module.weight.eq(0).cpu().numpy().tobytes()).hexdigest()
                 report.append({"module": name, "weight_elements": module.weight.numel(), "selected_zero_elements": removed,
-                               "nonzero_elements": int(torch.count_nonzero(module.weight)), "zero_pattern_sha256": digest, **extra})
+                               "nonzero_elements": count_nonzero(module.weight), "zero_pattern_sha256": digest, **extra})
             # The next block sees the effect of every already-pruned block.
             cached = propagate_block(layer, cached)
         self.report = {"method": method, "requested_sparsity": sparsity, "part": self.part, "projections": report,

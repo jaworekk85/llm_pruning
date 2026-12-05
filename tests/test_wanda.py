@@ -2,7 +2,16 @@
 import pytest
 import torch
 
-from llm_pruning.wanda import WandaPruning, model_cost, wanda_indices
+from llm_pruning.wanda import WandaPruning, count_nonzero, model_cost, wanda_indices
+
+
+def test_chunked_count_nonzero_matches_torch_across_chunk_boundaries():
+    weight = torch.randn(7, 13, dtype=torch.bfloat16)
+    weight[weight.abs() < .5] = 0
+    expected = int(torch.count_nonzero(weight))
+    for chunk in (1, 5, 13, 91, 1000):
+        assert count_nonzero(weight, chunk_elements=chunk) == expected
+    assert count_nonzero(torch.zeros(0)) == 0
 
 
 def test_row_ranking_matches_independent_reference_and_stable_ties():
