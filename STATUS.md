@@ -22,16 +22,16 @@ analysis, complete behavioral-probe groups, Wanda and frozen-protocol checks.
 
 ## Next task
 
-Server (`docs/server_handoff.md`): env+data done, 7B cached at a09a354, token audit passed;
-Dense 8/128-group runs done (below). Scope the pruning grid with the user before running.
+Server (`docs/server_handoff.md`): env, data, 7B a09a354, token audit, dense 8/128 done.
+Wanda smoke `..._wanda_8_002` ok (24 conds, peak 15.4 GB); `..._wanda_128_001` runs (~2 h).
 Local 3B dense baseline (2026-12-02, validation, 128 groups, `..._local3b_128.json`):
 A .95, B .97, staged .95, oracle .96, composed .73 -> fails the .90 gate; no pruning run.
 Composed errors mostly stop at the intermediate (111/155; rows 34% vs sentences 14%).
 Discovery plain vs answer_cue_v1: composed .76 vs .79 (noise); wording does not close the gap.
 7B server dense, 128 val groups (`lookup_server_validation_128_001_dense`, 2026-12-05): A .98,
 B 1.0, composed .96, staged .98, oracle .98, malformed 0; passes .90 point gate; 4/5 composed
-errors = intermediate code. Probes both-correct .90-.95. Eval 326 s. Next: scope Wanda screen.
-Novelty refresh 2026-12-02: dense answer-margin control required; tools implemented, unrun.
+errors = intermediate code. Probes both-correct .90-.95. Eval 326 s.
+Novelty 12-02: dense answer-margin control required; tools implemented, unrun.
 
 Factual closed-book track (SOCRATES): design only, `docs/factual_composition_design.md`.
 ICCV side (Qwen2-VL-2B, exploratory): quantization (RTN/AWQ 3-bit) hurts binding, not controls, on
