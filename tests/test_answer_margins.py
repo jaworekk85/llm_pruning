@@ -13,7 +13,7 @@ from experiments.icml2027.compute_composition_margins import candidate_numbers, 
 from experiments.icml2027.run_composition_screen import run_screen
 from llm_pruning.answer_margins import answer_margins
 from llm_pruning.answer_probes import AnswerExample, answer_nll
-from llm_pruning.margin_analysis import (cluster_bootstrap, logistic_fit, margin_adjusted_effect,
+from llm_pruning.margin_analysis import (cluster_bootstrap, firth_logistic_fit, logistic_fit, margin_adjusted_effect,
                                          margin_matched_contrast, quantile_edges)
 
 
@@ -74,6 +74,28 @@ def test_degenerate_inputs_are_explicit():
     for bad in ([], [{**rows[0], 'is_target': 1}], [{**rows[0], 'margin': float('nan')}]):
         with pytest.raises(ValueError):
             margin_adjusted_effect(bad)
+
+
+def test_firth_matches_haldane_2x2_and_stays_finite_under_separation():
+    # One binary covariate: the Firth estimate equals the log odds ratio with 0.5 added to each cell.
+    x, y = [], []
+    for group, fails, total in ((0, 2, 50), (1, 9, 40)):
+        x += [[1.0, float(group)]] * total
+        y += [1] * fails + [0] * (total - fails)
+    beta, converged = firth_logistic_fit(x, y)
+    import math
+    expected = math.log(((9.5) / (31.5)) / ((2.5) / (48.5)))
+    assert converged and abs(beta[1] - expected) < 1e-6
+    # Reference chain never fails: ridge drifts far, Firth stays finite and flagged sparse.
+    rows = [{'cluster': f'g{i}', 'margin': float(i % 7), 'is_target': i % 2 == 0, 'dense_correct': 1,
+             'pruned_correct': 0 if (i % 2 == 0 and i % 6 == 0) else 1} for i in range(240)]
+    firth = margin_adjusted_effect(rows)
+    ridge = margin_adjusted_effect(rows, method='ridge')
+    assert firth['method'] == 'firth' and 'sparse_events' in firth['status']
+    assert firth['reference_failures'] == 0 and firth['target_failures'] == 40
+    assert 0 < firth['coefficient'] < ridge['coefficient']
+    with pytest.raises(ValueError):
+        margin_adjusted_effect(rows, method='lasso')
 
 
 @pytest.mark.parametrize('family', ['lookup_lookup', 'lookup_add'])

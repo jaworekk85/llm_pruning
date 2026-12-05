@@ -50,7 +50,7 @@ Pre-specify both analyses on validation, before test, with source-group resampli
 1. Margin-matched contrast: bin records by dense margin (fixed quantile edges from
    validation); within bins compare composed damage with weaker-link constituent
    damage; average with fixed bin weights; report the margin overlap achieved.
-2. Margin-adjusted model: logistic regression of pruned correctness on dense margin
+2. Margin-adjusted model: Firth logistic regression of pruned correctness on dense margin
    and a composed indicator, cluster bootstrap by source group; the composed
    coefficient is the extra effect beyond margin.
 

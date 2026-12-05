@@ -147,14 +147,16 @@ def run_analysis(margins_dir, screen_dir, experiment_name, results_root=REPO_ROO
         lines = ["# Composition margin analysis", "", "Status: complete.",
                  f"Episodes: {len(margins)} reference; conditions: {len(results)}; edges: {edge_source}.",
                  "Raw and matched: composed minus staged-chain damage. Adjusted: composed log-odds of failure",
-                 "beyond dense margin among dense-correct cases. Exploratory percentile intervals, unadjusted.", "",
-                 "| Condition | Raw [CI] | Matched [CI] | Matched mass | Adjusted log-odds [CI] |", "|---|---|---|---|---|"]
+                 "beyond dense margin among dense-correct cases (Firth logistic; sparse_events = <5 failures in a group,",
+                 "read as weak). Exploratory percentile intervals, unadjusted.", "",
+                 "| Condition | Raw [CI] | Matched [CI] | Matched mass | Adjusted log-odds [CI] | Fails comp/chain |", "|---|---|---|---|---|---|"]
         for condition, r in list(results.items())[:24]:
             raw, mm, ma = r["raw_difference"], r["margin_matched"], r["margin_adjusted"]
             lines.append(f"| {condition} | {_fmt(raw['estimate'])} [{_fmt(raw['ci_low'])}, {_fmt(raw['ci_high'])}] | "
                          f"{_fmt(mm['estimate'])} [{_fmt(mm['interval']['ci_low'])}, {_fmt(mm['interval']['ci_high'])}] | "
                          f"{mm['matched_target_fraction']:.2f} | {_fmt(ma['coefficient'])} "
-                         f"[{_fmt(ma['interval']['ci_low'])}, {_fmt(ma['interval']['ci_high'])}] ({ma['status']}) |")
+                         f"[{_fmt(ma['interval']['ci_low'])}, {_fmt(ma['interval']['ci_high'])}] ({ma['status']}) | "
+                         f"{ma.get('target_failures', '-')}/{ma.get('reference_failures', '-')} |")
         if len(results) > 24:
             lines.append(f"... {len(results) - 24} more conditions in analysis.json.")
         lines += ["", "If matched/adjusted effects vanish while raw is positive, report a margin effect.",

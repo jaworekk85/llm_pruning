@@ -9,9 +9,12 @@ Two pre-specifiable readouts:
 - ``margin_matched_contrast``: within fixed margin bins, mean target damage minus
   mean reference damage, averaged with target-count weights over bins that contain
   both groups; reports how much of the target mass had a margin match.
-- ``margin_adjusted_effect``: among dense-correct rows, ridge-stabilized logistic
+- ``margin_adjusted_effect``: among dense-correct rows, Firth-penalized logistic
   regression of pruned failure on standardized margin and the target indicator;
-  the indicator coefficient (log-odds) is the effect beyond margin.
+  the indicator coefficient (log-odds) is the effect beyond margin. Firth keeps
+  estimates finite under (quasi-)separation, which is common here: a near-perfect
+  constituent chain has zero or few failures. Per-group failure counts are reported
+  and ``sparse_events`` flags fits with fewer than ``min_events`` failures in a group.
 Neither identifies a neural mechanism; both depend on the covariate's validity.
 """
 from __future__ import annotations
@@ -92,25 +95,76 @@ def logistic_fit(features, outcome, *, l2=1e-3, max_iter=100, tol=1e-10):
     return beta, converged
 
 
-def margin_adjusted_effect(rows, *, l2=1e-3):
+def firth_logistic_fit(features, outcome, *, max_iter=200, tol=1e-8):
+    """Firth (Jeffreys-prior) penalized logistic regression by modified-score Newton
+    steps with step halving; finite under complete or quasi-separation."""
+    x = np.asarray(features, dtype=float)
+    y = np.asarray(outcome, dtype=float)
+    if x.ndim != 2 or y.shape != (x.shape[0],) or not np.isin(y, (0, 1)).all():
+        raise ValueError("features must be 2D and outcome a matching 0/1 vector")
+
+    def penalized_loglik(beta):
+        eta = np.clip(x @ beta, -35, 35)
+        p = 1.0 / (1.0 + np.exp(-eta))
+        info = (x * (p * (1 - p))[:, None]).T @ x
+        sign, logdet = np.linalg.slogdet(info)
+        loglik = float(np.sum(y * eta - np.logaddexp(0.0, eta)))
+        return loglik + 0.5 * logdet if sign > 0 else -np.inf
+
+    beta = np.zeros(x.shape[1])
+    current = penalized_loglik(beta)
+    converged = False
+    for _ in range(max_iter):
+        p = 1.0 / (1.0 + np.exp(-np.clip(x @ beta, -35, 35)))
+        w = p * (1 - p)
+        info = (x * w[:, None]).T @ x + 1e-12 * np.eye(x.shape[1])
+        inverse = np.linalg.inv(info)
+        leverage = np.einsum("ij,jk,ik->i", x, inverse, x) * w
+        step = inverse @ (x.T @ (y - p + leverage * (0.5 - p)))
+        scale = 1.0
+        while scale > 1e-6:
+            candidate = beta + scale * step
+            value = penalized_loglik(candidate)
+            if value >= current - 1e-12:
+                break
+            scale /= 2
+        beta, current = beta + scale * step, value
+        if np.max(np.abs(scale * step)) < tol:
+            converged = True
+            break
+    return beta, converged
+
+
+def margin_adjusted_effect(rows, *, method="firth", l2=1e-3, min_events=5):
+    if method not in ("firth", "ridge"):
+        raise ValueError("method must be 'firth' or 'ridge'")
     rows = [r for r in _rows(rows) if r["dense_correct"] == 1]
     flags = {r["is_target"] for r in rows}
     failed = [1 - r["pruned_correct"] for r in rows]
+    counts = {"target_rows": sum(r["is_target"] for r in rows),
+              "reference_rows": sum(not r["is_target"] for r in rows),
+              "target_failures": sum(f for f, r in zip(failed, rows) if r["is_target"]),
+              "reference_failures": sum(f for f, r in zip(failed, rows) if not r["is_target"])}
     if flags != {True, False} or len(set(failed)) < 2:
         return {"coefficient": float("nan"), "odds_ratio": float("nan"), "status": "not_estimable",
-                "row_count": len(rows)}
+                "method": method, "row_count": len(rows), **counts}
     margins = np.array([float(r["margin"]) for r in rows])
     scale = margins.std() or 1.0
     z = (margins - margins.mean()) / scale
     x = np.column_stack([np.ones(len(rows)), z, [float(r["is_target"]) for r in rows]])
-    beta, converged = logistic_fit(x, failed, l2=l2)
+    if method == "firth":
+        beta, converged = firth_logistic_fit(x, failed)
+    else:
+        beta, converged = logistic_fit(x, failed, l2=l2)
     coefficient = float(beta[2])
     status = "converged" if converged else "not_converged"
+    if min(counts["target_failures"], counts["reference_failures"]) < min_events:
+        status += "_sparse_events"
     if abs(coefficient) > 10 or abs(beta[1]) > 10:
         status += "_possible_separation"
     return {"coefficient": coefficient, "odds_ratio": math.exp(max(min(coefficient, 700), -700)),
             "margin_coefficient_per_sd": float(beta[1]), "margin_sd": float(scale),
-            "status": status, "row_count": len(rows)}
+            "status": status, "method": method, "row_count": len(rows), **counts}
 
 
 def cluster_bootstrap(rows, statistic, *, samples=1000, seed=0, confidence=0.95):

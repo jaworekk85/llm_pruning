@@ -31,7 +31,7 @@ Read the named module for a task; avoid opening datasets/results wholesale.
 | `answer_probes.py` | Teacher-forced gold-answer NLL, single-component short-answer causal probes, cluster-weighted target-vs-reference rankings and top-k selection. See `docs/protected_pruning.md`. |
 | `compression_frontier.py` | Prompt-only discovery calibration and held-out per-value/non-target/explicit-core quality at fixed independent pruning budgets. |
 | `organization_diagnostics.py` | Discovery-only activation/causal vectors, concentration, overlap and repeated-run stability with coverage and signed-score preservation. |
-| `answer_margins.py`, `margin_analysis.py` | Closed-set teacher-forced answer margins (gold vs best alternative); margin-matched and margin-adjusted (ridge logistic) damage contrasts with cluster bootstrap. See `docs/composition_validation_plan.md`. |
+| `answer_margins.py`, `margin_analysis.py` | Closed-set teacher-forced answer margins (gold vs best alternative); margin-matched and margin-adjusted (Firth logistic, sparse-event flag) damage contrasts with cluster bootstrap. See `docs/composition_validation_plan.md`. |
 | `scenes.py` | Deterministic synthetic coloured-shape scenes: JSON specs, non-overlapping layouts, fingerprints, PIL rendering (`shapes_v1`). |
 | `weight_compression.py` | Calibration-free reversible compression on the same projection adapters: per-row magnitude pruning and simulated RTN weight quantization (asymmetric, per input group). |
 | `signal_detection.py` | Yes/no sensitivity d' and criterion c (log-linear correction) from counts or 0/1 correctness. |
