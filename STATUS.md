@@ -19,7 +19,7 @@ no test result, confirmed effect or frozen protocol.
 
 ## Next task
 
-Server (`docs/server_handoff.md`): env, data, 7B a09a354, token audit done.
+Server env/data/7B a09a354 ready (`docs/server_handoff.md`).
 Wanda val 128 (12-05, exploratory, unadjusted; 2 modes x 3 seeds): keep .9/.75 ~dense; keep .5
 composed .88-.93 vs staged .98-1.0; keep .4 (`..._wanda_harsh_128_001`) A/B/staged .95-1.0,
 composed .76-.80, oracle .13-.21; keep .3 collapses (malformed up to .95). Margin control
