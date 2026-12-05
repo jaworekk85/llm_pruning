@@ -26,7 +26,8 @@ composed margin, not by layout/position features. Adjusted model now Firth (old 
 lookup_add: B wording failed (.56); `direct_b_v1` B .99, composed .93; grid + margins running
 (queue `results/logs/queue_2026-12-05b.sh`, tmux `queueb`).
 Difficulty sweep queued after it (tmux `queuec`: filler24, items8, items16; fixed v1 calibration).
-Next: read lookup_add grid and sweep; design mechanistic look at the second hop.
+Then localization (tmux `queued`: logit lens + per-layer restoration, keep .4, 2 conditions).
+Next: read lookup_add grid, sweep and localization; then protected-pruning mitigation.
 Test/confirmation last, after the paper protocol is frozen on validation.
 
 Factual closed-book track (SOCRATES): design only, `docs/factual_composition_design.md`.

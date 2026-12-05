@@ -18,6 +18,7 @@ Wanda scores of the same matrix. Layer-wise and model-wise budgets are unchanged
 from __future__ import annotations
 
 from collections.abc import Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 import hashlib
 import math
@@ -386,6 +387,29 @@ class WandaPruning:
         self.backups.clear()
         self.active = False
         return False
+
+    @contextmanager
+    def dense_layers(self, layer_indices):
+        """Temporarily put the original weights back into the given decoder layers of an
+        applied pruning (localization by restoration); the pruned weights return on exit."""
+        if not (self.active and self.applied):
+            raise RuntimeError("dense_layers needs an applied, active pruning context")
+        indices = sorted(set(layer_indices))
+        if any(type(i) is not int or not 0 <= i < len(self.groups) for i in indices):
+            raise ValueError(f"Layer indices must be integers in 0..{len(self.groups) - 1}")
+        modules = {id(m) for i in indices for m in self.groups[i].values()}
+        originals = [(module, original) for module, original in self.backups if id(module) in modules]
+        pruned = []
+        try:
+            with torch.no_grad():
+                for module, original in originals:
+                    pruned.append((module, module.weight.detach().cpu().clone()))
+                    module.weight.copy_(original.to(module.weight.device))
+            yield indices
+        finally:
+            with torch.no_grad():
+                for module, weight in reversed(pruned):
+                    module.weight.copy_(weight.to(module.weight.device))
 
     def _validated_protection(self, protected, sparsity):
         if protected is None:

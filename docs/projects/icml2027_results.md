@@ -77,5 +77,8 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
   Calibration fixed on `composition_lookup_v1` discovery via `calibration_dataset_path`, so masks
   equal the items4 grids; filler24 is paired item-by-item with v1. Margin bins frozen from the
   items4 Firth analysis.
-- Mechanistic localization of the second hop (design pending).
+- Localization (queue d, after c): `run_composition_localization.py` on lookup v1 keep .4
+  (composed seed 11, mixed seed 23): logit lens final vs intermediate per layer (dense, pruned)
+  and single-layer restoration sweep. Next step if a layer band stands out: protected pruning
+  of that band vs random/layer-cost-matched protection at the same budget.
 - Before any test run: freeze retained level(s), margin bins and multiplicity on validation.
