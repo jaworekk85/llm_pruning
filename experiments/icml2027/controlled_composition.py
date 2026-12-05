@@ -20,8 +20,11 @@ MAX_ITEMS = 16
 MAX_FILLER = 48
 # Question wording. plain_v1 is the original contract; answer_cue_v1 appends an
 # answer-type cue to every variant (composed and B/staged share one cue), so the
-# composed-vs-staged comparison stays matched.
-QUESTION_STYLES = ("plain_v1", "answer_cue_v1")
+# composed-vs-staged comparison stays matched. direct_b_v1 (lookup_add only) asks B
+# as "What is k plus N?", mirroring the composed wording: the dense 7B solved the
+# plain_v1 B ("Given an input of N units, what is k plus that input?") on only
+# .45 of discovery cases vs .99 for this form (add_b_wording_probe_discovery_001).
+QUESTION_STYLES = ("plain_v1", "answer_cue_v1", "direct_b_v1")
 ANSWER_CUES = {
     "lookup_lookup": {"a": "Answer with the code, not its value.",
                       "b": "Answer with the value, not the code."},
@@ -75,7 +78,12 @@ def _records(case, family, layout, group, role, split, seed, fixture, question_s
         questions = {"a": f"How many units does {entity} hold?",
                      "composed": f"What is {case['addend']} plus the number of units held by {entity}?"}
         b_template = context + f"\nGiven an input of {{intermediate}} units, what is {case['addend']} plus that input?"
-    if question_style == "answer_cue_v1":
+        if question_style == "direct_b_v1":
+            b_template = context + f"\nWhat is {case['addend']} plus {{intermediate}}?"
+    if question_style == "direct_b_v1":
+        if family != "lookup_add":
+            raise ValueError("direct_b_v1 applies to lookup_add only")
+    elif question_style == "answer_cue_v1":
         cues = ANSWER_CUES[family]
         questions = {"a": f"{questions['a']} {cues['a']}", "composed": f"{questions['composed']} {cues['b']}"}
         b_template = f"{b_template} {cues['b']}"
@@ -139,6 +147,8 @@ def build_controlled_benchmark(*, family="lookup_lookup", groups_per_split=128,
         raise ValueError(f"filler must be an integer in 0..{MAX_FILLER}")
     if question_style not in QUESTION_STYLES:
         raise ValueError(f"question_style must be one of {QUESTION_STYLES}")
+    if question_style == "direct_b_v1" and family != "lookup_add":
+        raise ValueError("direct_b_v1 applies to lookup_add only")
     if not isinstance(namespace, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", namespace):
         raise ValueError("Simple explicit namespace required")
     records = []

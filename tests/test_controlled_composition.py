@@ -243,6 +243,25 @@ def test_answer_cue_style_changes_wording_only_and_matches_staged_cue(family):
         build_controlled_benchmark(groups_per_split=1, question_style='unknown')
 
 
+def test_direct_b_style_changes_only_lookup_add_b_wording():
+    plain = validate_controlled_benchmark(build_controlled_benchmark(family='lookup_add', groups_per_split=2))
+    direct = validate_controlled_benchmark(build_controlled_benchmark(
+        family='lookup_add', groups_per_split=2, question_style='direct_b_v1'))
+    assert len(plain) == len(direct)
+    for episode in plain.values():
+        m = episode['a'].metadata
+        d = direct[f"{m['source_group_id']}.direct_b_v1.{m['case_role']}"]
+        assert d['a'].metadata['symbolic_case'] == m['symbolic_case']
+        assert all(d[v].target == episode[v].target for v in episode)
+        assert all(d[v].prompt == episode[v].prompt for v in ('a', 'composed', 'oracle'))
+        addend = m['symbolic_case']['addend']
+        assert d['b'].prompt == f"{m['shared_context']}\nWhat is {addend} plus {m['gold_intermediate']}?"
+        assert d['a'].metadata['staged_b_template'].endswith(f"What is {addend} plus {{intermediate}}?")
+        assert d['a'].metadata['question_style'] == 'direct_b_v1'
+    with pytest.raises(ValueError):
+        build_controlled_benchmark(family='lookup_lookup', groups_per_split=1, question_style='direct_b_v1')
+
+
 def test_validator_rejects_mixed_question_styles_within_episode():
     records = build_controlled_benchmark(groups_per_split=1, question_style='answer_cue_v1')
     episode = records[0].metadata['episode_id']
