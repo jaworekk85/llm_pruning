@@ -5,8 +5,7 @@ independent (strategy §Venues). Side, blocked time only: ICCV, `docs/projects/i
 
 ## Current state
 
-Phase 1 engineering complete; 7B dense + exploratory Wanda validation screen run (below);
-no test result, confirmed effect or frozen protocol.
+Phase 1 done; 7B dense + exploratory Wanda validation screens (below); no test/confirmation.
 
 ## Verified
 
