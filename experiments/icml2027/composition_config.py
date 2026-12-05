@@ -39,6 +39,9 @@ class CompositionConfig:
     min_baseline_accuracy: float = .70
     fixture_run: bool = False
     test_protocol_path: Path | None = None
+    # Optional: take calibration (discovery split) from another dataset of the same family,
+    # so masks stay fixed across evaluated difficulty levels. None = the evaluated dataset.
+    calibration_dataset_path: Path | None = None
 
     def __post_init__(self):
         if not isinstance(self.experiment_name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}", self.experiment_name):
@@ -84,7 +87,7 @@ class CompositionConfig:
             raise ValueError("Config must be an object with only known fields")
         if not {"experiment_name", "dataset_path", "model_name"} <= set(data):
             raise ValueError("Missing experiment_name/dataset_path/model_name")
-        for key in ("dataset_path", "test_protocol_path"):
+        for key in ("dataset_path", "test_protocol_path", "calibration_dataset_path"):
             if key not in data or data[key] is None:
                 continue
             if not isinstance(data[key], str) or not data[key].strip():
@@ -98,11 +101,12 @@ class CompositionConfig:
             data[key] = list(data[key])
         data["dataset_path"] = str(self.dataset_path)
         data["test_protocol_path"] = str(self.test_protocol_path) if self.test_protocol_path else None
+        data["calibration_dataset_path"] = str(self.calibration_dataset_path) if self.calibration_dataset_path else None
         return data
 
     def protocol(self):
         settings = self.to_dict()
-        for key in ("experiment_name", "dataset_path", "split", "test_protocol_path"):
+        for key in ("experiment_name", "dataset_path", "split", "test_protocol_path", "calibration_dataset_path"):
             settings.pop(key)
         encoded = json.dumps(settings, sort_keys=True, separators=(",", ":"))
         root = Path(__file__).resolve().parents[2]
@@ -113,6 +117,8 @@ class CompositionConfig:
         implementation = {name: file_fingerprint(root / name)["sha256"] for name in paths}
         return {"schema_version": 1, "chosen_on_split": "validation", "implementation_sha256": implementation,
                 "dataset_sha256": file_fingerprint(self.dataset_path)["sha256"],
+                **({"calibration_dataset_sha256": file_fingerprint(self.calibration_dataset_path)["sha256"]}
+                   if self.calibration_dataset_path else {}),
                 "settings": settings, "settings_sha256": hashlib.sha256(encoded.encode()).hexdigest()}
 
     def validate_confirmation(self):

@@ -25,7 +25,8 @@ lookup 7B dense: A .98, B 1.0, composed .96. Wanda keep .4 (2 modes x 3 seeds): 
 composed margin, not by layout/position features. Adjusted model now Firth (old ridge unreliable).
 lookup_add: B wording failed (.56); `direct_b_v1` B .99, composed .93; grid + margins running
 (queue `results/logs/queue_2026-12-05b.sh`, tmux `queueb`).
-Next: read lookup_add grid; difficulty sweep (items/filler); mechanistic look at second hop.
+Difficulty sweep queued after it (tmux `queuec`: filler24, items8, items16; fixed v1 calibration).
+Next: read lookup_add grid and sweep; design mechanistic look at the second hop.
 Test/confirmation last, after the paper protocol is frozen on validation.
 
 Factual closed-book track (SOCRATES): design only, `docs/factual_composition_design.md`.

@@ -298,3 +298,20 @@ def test_error_analysis_features_match_rendered_context(family):
             assert f['hop_lines'] == value_line - entity_line
         else:
             assert f['carry'] == m['carry']
+
+
+def test_calibration_dataset_supplies_discovery_and_is_locked(tmp_path):
+    base = config_for(tmp_path)
+    other = build_dataset(tmp_path / 'filler', family='lookup_lookup', groups_per_split=2, fixture=True, filler=3)
+    config = replace(base, dataset_path=other, calibration_dataset_path=base.dataset_path)
+    selected, discovery = preflight(config)
+    assert all('.filler3' in e['a'].metadata['source_group_id'] for e in selected.values())
+    assert discovery and all('.filler' not in e['a'].metadata['source_group_id'] for e in discovery.values())
+    assert all(e['a'].split == 'discovery' for e in discovery.values())
+    protocol = config.protocol()
+    assert protocol['calibration_dataset_sha256'] != protocol['dataset_sha256']
+    assert 'calibration_dataset_sha256' not in base.protocol()
+    assert config.to_dict()['calibration_dataset_path'] == str(base.dataset_path)
+    add = build_dataset(tmp_path / 'add', family='lookup_add', groups_per_split=2, fixture=True)
+    with pytest.raises(ValueError, match='same benchmark and task family'):
+        preflight(replace(base, calibration_dataset_path=add))

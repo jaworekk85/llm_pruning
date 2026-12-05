@@ -141,9 +141,9 @@ layouts need `groups_per_split` divisible by `2 × items`.
 Token audit, Qwen2.5-7B, `items=16, filler=48`: 1138–1579 prompt tokens (lookup),
 1109–1421 (add); answers still two digit tokens with 0 boundary failures.
 
-Open choices before a difficulty sweep: fixed calibration across levels (the current
-screen calibrates on the evaluated dataset, so masks change with difficulty), and a
-fixed 4096-token budget covers only about three long prompts. Depth above two steps
+Difficulty sweep calibration: `calibration_dataset_path` (2026-12-05) fixes calibration on
+the v1 discovery split, so masks do not change with difficulty. A 4096-token budget
+covers only about three long prompts if calibrating on a long-context level instead. Depth above two steps
 is not implemented: it needs a K-stage linked contract (staged chain, Z definition)
 rather than another generator option. Higher difficulty is not validated on any model.
 

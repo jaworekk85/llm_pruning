@@ -41,7 +41,15 @@ def preflight(config):
     config.validate_confirmation()
     selected = {key: e for key, e in episodes.items()
                 if e["a"].split == config.split and e["a"].metadata["knowledge_scope"] == config.knowledge_scope}
-    discovery = {key: e for key, e in episodes.items()
+    source = episodes
+    if config.calibration_dataset_path is not None:
+        source = validate_linked_records(load_prompt_records(config.calibration_dataset_path))
+        families = {e['a'].metadata.get('task_family') for e in [*source.values(), *episodes.values()]}
+        if {e['a'].metadata.get('benchmark_id') for e in source.values()} != benchmark_ids or len(families) != 1:
+            raise ValueError("Calibration dataset must be the same benchmark and task family")
+        if BENCHMARK_ID in benchmark_ids:
+            validate_controlled_benchmark([r for e in source.values() for r in e.values()])
+    discovery = {key: e for key, e in source.items()
                  if e["a"].split == "discovery" and e["a"].metadata["knowledge_scope"] == config.knowledge_scope}
     if not selected or not discovery:
         raise ValueError("Evaluation and discovery episodes required in the configured knowledge_scope")
@@ -139,6 +147,8 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
         raise ValueError("Pin an immutable model revision before a pretrained research run")
     with RunArtifacts(output_dir, REPO_ROOT, config.to_dict(), run_kind="composition_screen",
                       dataset=file_fingerprint(config.dataset_path), pruner="wanda_sequential_v1",
+                      calibration_dataset=(file_fingerprint(config.calibration_dataset_path)
+                                           if config.calibration_dataset_path else None),
                       model={"identifier": config.model_name, "requested_revision": config.revision},
                       fixture_run=config.fixture_run, knowledge_scope=config.knowledge_scope) as run:
         run.write_json("evaluation_records.json", [

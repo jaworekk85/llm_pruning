@@ -71,6 +71,11 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
 
 ## Open follow-ups
 
-- lookup_add direct_b grid + margins (queued 2026-12-05).
-- Difficulty sweep (`items`, `filler` knobs) and mechanistic localization of the second hop.
+- lookup_add direct_b grid + margins (queue b, 2026-12-05).
+- Difficulty sweep (queue c, after b; keep 1/.5/.4, 2x3): `composition_lookup_{filler24,items8,items16}_v1`
+  (sha `4301781f…`, `78354430…`, `f029ff6e…`; median prompt 635/277/507 tokens; audits pass).
+  Calibration fixed on `composition_lookup_v1` discovery via `calibration_dataset_path`, so masks
+  equal the items4 grids; filler24 is paired item-by-item with v1. Margin bins frozen from the
+  items4 Firth analysis.
+- Mechanistic localization of the second hop (design pending).
 - Before any test run: freeze retained level(s), margin bins and multiplicity on validation.
