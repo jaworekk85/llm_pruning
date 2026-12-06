@@ -19,16 +19,15 @@ Phase 1 done; 7B dense + exploratory Wanda validation screens (below); no test/c
 ## Next task
 
 Server runs (7B a09a354, validation, exploratory): full log `docs/projects/icml2027_results.md`.
-lookup 7B dense: A .98, B 1.0, composed .96. Wanda keep .4 (2 modes x 3 seeds): A/B/staged
->= .95, composed .76-.80, oracle .13-.21; margin-matched extra composed damage +.12-.22
-(keep .5: +.04-.10). Errors echo the intermediate; fragility is item-level, predicted by dense
-composed margin, not by layout/position features. Adjusted model now Firth (old ridge unreliable).
-lookup_add: B wording failed (.56); `direct_b_v1` B .99, composed .93; grid + margins running
-(queue `results/logs/queue_2026-12-05b.sh`, tmux `queueb`).
-Difficulty sweep queued after it (tmux `queuec`: filler24, items8, items16; fixed v1 calibration).
-Then localization (tmux `queued`: logit lens + per-layer restoration, keep .4, 2 conditions).
-Next: read lookup_add grid, sweep and localization; then protected-pruning mitigation.
-Test/confirmation last, after the paper protocol is frozen on validation.
+Keep .4, composed vs staged chain, extra damage beyond dense margin (matched): lookup v1
++.12-.22; lookup_add (direct_b) +.22-.41 (composed .16-.27 vs staged .52-.74); filler24 and
+items8 +.19-.45; items16 at floor (dense composed .27). Dense composed gap grows with
+difficulty (v1 .96, filler24 .79, items8 .69) while A/B/staged stay >= .95.
+Errors echo the intermediate; fragile items have a low dense composed margin.
+Localization (keep .4): no single layer repairs composed; layers 11, 18 help; logit lens:
+final overtakes intermediate at layers 22-24 dense, often not after pruning.
+Next: protected-pruning mitigation (layers 11/18 vs matched random); small-model scaling
+(Qwen2.5 1.5B/3B); test/confirmation last, after freezing the protocol on validation.
 
 Factual closed-book track (SOCRATES): design only, `docs/factual_composition_design.md`.
 ICCV side (Qwen2-VL-2B, exploratory): quantization (RTN/AWQ 3-bit) hurts binding, not controls, on

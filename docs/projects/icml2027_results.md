@@ -43,6 +43,11 @@ modes {composed, mixed} x seeds {11, 23, 37}; 4096 discovery tokens per calibrat
 | `add_b_wording_probe_discovery_001` | script in `results/logs/` | a49cfb4 | discovery, dense: B as "Given an input of N units, what is k plus that input?" .45; "What is k plus N?" .99; composed .96 |
 | `add_directb_server_128_001_dense` | `composition_add_directb_server_128` | 61a3c39 | A 1.0, B .99, staged 1.0, composed .93, oracle .98; probes .84–.91; passes gate |
 | `lookup_server_errors_r04/r05_128_001` | `analyze_composition_errors.py` | commit adding this log | see below |
+| `add_directb_server_128_001` (+ `_margins_`, `_margin_analysis_`) | `composition_add_directb_server_128` | 61a3c39 | keep .5: B .82–.87, staged .81–.87, composed .61–.68; keep .4: B .49–.74, staged .52–.74, **composed .16–.27**, oracle .27–.56. Dense margins: composed 13.5 vs weaker link 17.1, overlap .984. Matched extra damage keep .4 +.22 to +.41 (6/6 CI>0), keep .5 +.08 to +.15 (3/6); Firth keep .4 +1.5 to +2.1 (non-sparse, 33–62 chain failures) |
+| `lookup_filler24_server_wanda_128_001` | `composition_lookup_filler24_server_wanda_128` | 46c7392 | dense composed **.79** (A .99, B/staged 1.0, oracle .91); keep .5 composed .41–.55, keep .4 .34–.41, staged ≥ .97; matched extra damage +.23 to +.43 (12/12 CI>0); composed margin 9.2 vs 16.4, overlap .867 |
+| `lookup_items8_server_wanda_128_001` | `composition_lookup_items8_server_wanda_128` | 46c7392 | dense composed **.69** (A .95, B 1.0, oracle .88); keep .5 .45–.64, keep .4 .34–.47, staged ≥ .95; matched +.19 to +.45 (12/12 CI>0); overlap .867 |
+| `lookup_items16_server_wanda_128_001` | `composition_lookup_items16_server_wanda_128` | 46c7392 | dense composed **.27** (A .98, B 1.0, oracle .68); keep .5 .15–.20, keep .4 .09–.16, staged .77–.98; matched ≈ 0 (floor: few dense-correct composed; overlap .680) |
+| `lookup_server_localization_r04_{composed11,mixed23}_001` | harsh config, keep .4 | 46c7392 | single-layer restoration: no layer restores composed; layers 11 and 18 raise it to .85–.87 (recovery +.36 to +.47) in both conditions; restoring 16–17 lowers it to .51–.62 (dense layer in a pruned context). Logit lens: dense final answer overtakes the intermediate between layers 22 and 24 for B, composed and oracle; pruned: B still flips (.99), composed partly (.78–.85), oracle not (.04–.24) |
 
 Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjusted model
 (|log-odds| 5–8 under quasi-separation, e.g. −5.4 where raw was 0); use the `_firth_` runs.
@@ -69,16 +74,23 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
    `direct_b_v1` mirrors the composed wording. Composed (.93) now trails B/staged (≥ .99)
    in the dense model, like lookup at 3B; margin control is essential for this family.
 
+6. **lookup_add shows the largest composition-specific loss.** Arithmetic itself is
+   pruning-sensitive (B .49–.74 at keep .4), yet composed falls far below the staged chain
+   (.16–.27 vs .52–.74); margins overlap well (.984) and the Firth model is not sparse here.
+7. **Difficulty widens the dense gap and the pruning gap.** Dense composed: v1 .96, filler24
+   .79, items8 .69, items16 .27, while A/B/staged stay ≥ .95. With identical masks, extra
+   composed damage beyond margin grows from +.12–.22 (v1, keep .4) to +.19–.45 (filler24,
+   items8). items16 is at floor (dense composed .27), so its contrast is uninformative.
+8. **Damage is distributed, decision is late.** No single restored layer repairs composed;
+   layers 11 and 18 help in both conditions, 16–17 hurt (restoration is not additive). In the
+   dense model the final answer overtakes the intermediate only at layers 22–24; pruning
+   leaves ~20% of composed and ~80% of oracle prompts stuck on the intermediate there.
+   First-token lens, two conditions, descriptive only.
+
 ## Open follow-ups
 
-- lookup_add direct_b grid + margins (queue b, 2026-12-05).
-- Difficulty sweep (queue c, after b; keep 1/.5/.4, 2x3): `composition_lookup_{filler24,items8,items16}_v1`
-  (sha `4301781f…`, `78354430…`, `f029ff6e…`; median prompt 635/277/507 tokens; audits pass).
-  Calibration fixed on `composition_lookup_v1` discovery via `calibration_dataset_path`, so masks
-  equal the items4 grids; filler24 is paired item-by-item with v1. Margin bins frozen from the
-  items4 Firth analysis.
-- Localization (queue d, after c): `run_composition_localization.py` on lookup v1 keep .4
-  (composed seed 11, mixed seed 23): logit lens final vs intermediate per layer (dense, pruned)
-  and single-layer restoration sweep. Next step if a layer band stands out: protected pruning
-  of that band vs random/layer-cost-matched protection at the same budget.
-- Before any test run: freeze retained level(s), margin bins and multiplicity on validation.
+- Mitigation: protect layers 11/18 (or components selected on discovery) vs random and
+  layer-cost-matched protection at the same budget (`docs/protected_pruning.md`).
+- Localization with multi-layer windows (e.g. 20–24) and component-level probes on discovery.
+- Scaling within Qwen2.5 (1.5B, 3B here; 14B+ needs more GPU memory; PLGrid being explored).
+- Before any test run: freeze family/difficulty, retained level(s), margin bins, multiplicity.
