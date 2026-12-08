@@ -89,6 +89,12 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
 
 ## Open follow-ups
 
+- **Running (queue e, 2026-12-08, `results/logs/queue_2026-12-08e.sh`):** discovery probes
+  (heads + MLP groups of 128, 16 groups, top-16; score composed − max(A, B) NLL damage) →
+  validation protected screen at keep .4 (composed calibration, seeds 11/23/37; selected vs
+  plain vs random and layer-cost-matched protection x3), lookup v1 then lookup_add; then
+  Qwen2.5 1.5B (rev `989aa79`) and 3B (`aa8e725`) dense + grid + margins on both families.
+  Layer 11/18 restoration came from validation, so it is not used for selection.
 - Mitigation: protect layers 11/18 (or components selected on discovery) vs random and
   layer-cost-matched protection at the same budget (`docs/protected_pruning.md`).
 - Localization with multi-layer windows (e.g. 20–24) and component-level probes on discovery.
