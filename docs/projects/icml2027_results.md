@@ -95,6 +95,19 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
   plain vs random and layer-cost-matched protection x3), lookup v1 then lookup_add; then
   Qwen2.5 1.5B (rev `989aa79`) and 3B (`aa8e725`) dense + grid + margins on both families.
   Layer 11/18 restoration came from validation, so it is not used for selection.
+- **Planned for the paper (agreed 2026-12-08; in order of value; none started):**
+  1. *Mitigation follow-up* after queue e: if selected components beat matched controls, add
+     a budget sweep (keep .5/.4) and the target-informed calibration baseline; if not, try
+     layer-wise sparsity reallocation (protect a layer band by giving it a lower sparsity at
+     the same model-level budget) with matched random-band controls.
+  2. *Second model family*: Llama-3.1-8B-Instruct (Llama adapters exist; gated on HF: needs
+     the user's accepted license + token on the server, never in configs). Same configs.
+  3. *Second compression method*: quantization (RTN and AWQ exist in `weight_compression.py`,
+     validated on the ICCV path) and SparseGPT (not implemented; needs OBS-style row updates
+     with a damped Hessian per layer). Requires a compressor interface in the screen in place
+     of the hard-wired `WandaPruning`.
+  4. *SOCRATES closed-book track*: implement the importer and splits per
+     `docs/factual_composition_design.md` (design only so far); dense baseline first.
 - Mitigation: protect layers 11/18 (or components selected on discovery) vs random and
   layer-cost-matched protection at the same budget (`docs/protected_pruning.md`).
 - Localization with multi-layer windows (e.g. 20–24) and component-level probes on discovery.

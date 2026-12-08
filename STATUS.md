@@ -26,8 +26,8 @@ difficulty (v1 .96, filler24 .79, items8 .69) while A/B/staged stay >= .95.
 Errors echo the intermediate; fragile items have a low dense composed margin.
 Localization (keep .4): no single layer repairs composed; layers 11, 18 help; logit lens:
 final overtakes intermediate at layers 22-24 dense, often not after pruning.
-Next: protected-pruning mitigation (layers 11/18 vs matched random); small-model scaling
-(Qwen2.5 1.5B/3B); test/confirmation last, after freezing the protocol on validation.
+Running (tmux `queuee`): discovery probes -> protected screen (keep .4), then 1.5B/3B scaling.
+Planned: Llama-3.1-8B (needs HF token), quantization + SparseGPT, SOCRATES; test last.
 
 Factual closed-book track (SOCRATES): design only, `docs/factual_composition_design.md`.
 ICCV side (Qwen2-VL-2B, exploratory): quantization (RTN/AWQ 3-bit) hurts binding, not controls, on
