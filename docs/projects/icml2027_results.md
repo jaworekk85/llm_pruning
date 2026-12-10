@@ -53,6 +53,8 @@ modes {composed, mixed} x seeds {11, 23, 37}; 4096 discovery tokens per calibrat
 | `{lookup,add_directb}_qwen{1p5b,3b}_wanda_128_001` (+ margins, analysis) | `composition_*_qwen*_wanda_128` | 41e527c | dense composed: lookup 1.5B .53, 3B .73, 7B .96; add 1.5B .13, 3B .23, 7B .93. Keep .4 collapses both small models (staged ≤ .23). **lookup 3B keep .5: staged .85–.95, composed .31–.40, matched +.44 to +.52 (6/6 CI>0)**; 1.5B no composed-specific effect; add 3B at floor (dense composed .23) |
 | `{lookup,add_directb}_server_protected_r04_kvignore_128_002` | `*_protected_kvignore_128`, `--shared-kv ignore` | 9302e99 | keep .4, composed calib, 3 seeds; mean composed: **lookup** plain .763, selected .766 (.70–.83), random .729, layer-cost-matched .741; **add** plain .216, selected .190, random .135, layer-cost-matched .183. Constituents unchanged. **No mitigation**: protecting 16 discovery-selected components does not beat plain Wanda; vs matched controls at most a few points (within seed spread) |
 
+| `lookup_server_bands_r04_128_001` (+ margin analysis `_001`, run by hand) | `composition_lookup_server_bands_128` | 09289f8 | keep .4, composed calib, 3 seeds; mean composed: uniform .763; 4-layer band kept at .7 (others .65): 0-3 .32, 4-7 .59, 8-11 .72, 12-15 .55, 16-19 .53, 20-23 .50, 24-27 .34; staged ≥ .94 everywhere |
+| `lookup_server_sparsegpt_128_001` (+ margin analysis `_001`, run by hand) | `composition_lookup_server_sparsegpt_128` | 09289f8 | SparseGPT keep .5/.4, composed + mixed, 3 seeds: composed .94–.97 vs staged .98–.99 (dense .96); margin-matched extra damage −.03 to +.04, all CIs cover 0 |
 Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjusted model
 (|log-odds| 5–8 under quasi-separation, e.g. −5.4 where raw was 0); use the `_firth_` runs.
 
@@ -99,6 +101,15 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
 10. **Small component protection does not mitigate.** 16 discovery-selected heads/MLP groups
     (Q/O rows only) leave composed at the plain-Wanda level in both families. Consistent with
     distributed damage (observation 8). Next candidate: layer-band sparsity reallocation.
+
+11. **Layer-band reallocation hurts.** Keeping any 4-layer band at .7 forces .65 elsewhere;
+    composed falls below uniform for every band (.32–.72 vs .76), most when the first or last
+    band is spared, while A/B/staged stay high. Composed damage is convex in per-layer
+    sparsity; no band-level mitigation at this budget.
+12. **SparseGPT shows no composition-specific damage at keep .5/.4 (lookup).** Composed stays
+    at the dense level. Either Wanda's mask without weight updates causes the effect, or
+    SparseGPT is simply milder at the same sparsity. Needed: harsher SparseGPT budgets
+    (keep .3/.2) compared at matched atomic damage, and the lookup_add result (running).
 
 ## Open follow-ups
 
