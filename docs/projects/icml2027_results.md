@@ -122,6 +122,7 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
   11/23/37 (block 128, damping .01, escalated x10 on failed factorization and reported).
   Margin analysis with the earlier Wanda bin edges after each. Then (queue h) SOCRATES dense
   competence on discovery (`socrates_qwen7b_discovery`, fill-in-the-blank chat policy).
+  Queue j (after h): SparseGPT keep .3/.2 (composed + mixed, 3 seeds), both families + margins.
   SparseGPT GPU smoke (2 groups): ~5 min pruning per condition, peak 20 GiB; 1 of 196
   projections needed damping .1.
 - **Planned for the paper (agreed 2026-12-08; in order of value):**
