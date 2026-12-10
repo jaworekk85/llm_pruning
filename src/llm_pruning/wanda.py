@@ -14,6 +14,10 @@ Optional protection keeps whole weight rows/columns (``ProtectedLines``) and
 matches plain Wanda's zero count per matrix: each row first loses its row budget
 from unprotected entries; any shortfall is removed from the lowest remaining
 Wanda scores of the same matrix. Layer-wise and model-wise budgets are unchanged.
+
+``SequentialPruning`` is the shared calibration/propagation/restoration loop; other
+calibrated pruners (``sparsegpt.SparseGPTPruning``) subclass it. A per-block sparsity
+list (``band_sparsities``) reallocates the budget across layers at a fixed model total.
 """
 from __future__ import annotations
 
@@ -28,9 +32,13 @@ import torch
 from .components import ComponentRegistry
 
 
-def _row_budget(weight, input_norm, sparsity):
+def _check_sparsity(sparsity):
     if isinstance(sparsity, bool) or not isinstance(sparsity, (int, float)) or not math.isfinite(sparsity) or not 0 <= sparsity <= 1:
         raise ValueError("sparsity must be finite and in [0, 1]")
+
+
+def _row_budget(weight, input_norm, sparsity):
+    _check_sparsity(sparsity)
     if weight.ndim != 2 or input_norm.shape != (weight.shape[1],):
         raise ValueError("Expected a matrix and one norm per input channel")
     if not torch.isfinite(weight).all() or not torch.isfinite(input_norm).all() or (input_norm < 0).any():
@@ -354,17 +362,60 @@ def propagate_block(layer, cached):
     return updated
 
 
-class WandaPruning:
+def resolve_layer_sparsities(sparsity, layer_count):
+    """One sparsity per block: a scalar applies to every block; a list/tuple gives each block's."""
+    values = list(sparsity) if isinstance(sparsity, (list, tuple)) else [sparsity] * layer_count
+    if len(values) != layer_count:
+        raise ValueError(f"Expected {layer_count} per-layer sparsities, got {len(values)}")
+    for value in values:
+        _check_sparsity(value)
+    return values
+
+
+def projection_layer_sizes(groups):
+    """Prunable weight elements per block (the weights of a model-level budget)."""
+    return [sum(module.weight.numel() for module in group.values()) for group in groups]
+
+
+def band_sparsities(layer_sizes, sparsity, band, band_sparsity):
+    """Per-layer sparsities at an unchanged model-level budget.
+
+    Blocks ``band = (start, stop)`` (stop exclusive) get ``band_sparsity``; every other
+    block gets one common sparsity chosen so the size-weighted mean equals ``sparsity``.
+    Refuses profiles that would need an outside sparsity outside [0, 1].
+    """
+    _check_sparsity(sparsity)
+    _check_sparsity(band_sparsity)
+    sizes = list(layer_sizes)
+    if not sizes or any(type(size) is not int or size <= 0 for size in sizes):
+        raise ValueError("layer_sizes must be positive integers")
+    start, stop = band
+    if type(start) is not int or type(stop) is not int or not 0 <= start < stop <= len(sizes) or stop - start == len(sizes):
+        raise ValueError(f"band must be a proper sub-range of 0..{len(sizes)}")
+    inside = sum(sizes[start:stop])
+    outside = sum(sizes) - inside
+    other = (sparsity * sum(sizes) - band_sparsity * inside) / outside
+    if not -1e-12 <= other <= 1 + 1e-12:
+        raise ValueError(f"Band profile needs outside sparsity {other:.4f}, outside [0, 1]")
+    other = min(max(other, 0.), 1.)
+    return [band_sparsity if start <= index < stop else other for index in range(len(sizes))]
+
+
+class SequentialPruning:
     """One pruning point per context; CPU backups restore weights even on failure.
 
     Calibration batches contain input_ids, binary attention_mask and optional
     position_ids (plus image inputs for vision-language stacks), on the model device. Activations/decoder kwargs are cached on
-    CPU; only one batch and one block's statistics need accelerator memory.
+    CPU; only one batch and one block's statistics need accelerator memory. Subclasses
+    define the per-block statistics and the per-matrix pruning rule; ``sparsity`` is a
+    scalar or one value per block (``band_sparsities``).
     """
+
+    method = None
 
     def __init__(self, model, part="language"):
         if model.training:
-            raise ValueError("Wanda requires an eval model")
+            raise ValueError(f"{type(self).__name__} requires an eval model")
         self.model = model
         self.part = part
         self.stack = decoder_stack(model, part)
@@ -376,7 +427,7 @@ class WandaPruning:
 
     def __enter__(self):
         if self.active or self.applied:
-            raise RuntimeError("Use a fresh WandaPruning context for each budget")
+            raise RuntimeError(f"Use a fresh {type(self).__name__} context for each budget")
         self.active = True
         return self
 
@@ -387,6 +438,9 @@ class WandaPruning:
         self.backups.clear()
         self.active = False
         return False
+
+    def layer_sizes(self):
+        return projection_layer_sizes(self.groups)
 
     @contextmanager
     def dense_layers(self, layer_indices):
@@ -411,84 +465,128 @@ class WandaPruning:
                 for module, weight in reversed(pruned):
                     module.weight.copy_(weight.to(module.weight.device))
 
-    def _validated_protection(self, protected, sparsity):
+    # Subclass interface -------------------------------------------------------------
+    def _validated_protection(self, protected, sparsities):
+        if protected is not None:
+            raise ValueError(f"{type(self).__name__} does not support protected lines")
+        return None
+
+    def _method_name(self, protected):
+        return self.method
+
+    def _statistics(self, group, device):
+        raise NotImplementedError
+
+    def _accumulate(self, statistics, name, real):
+        raise NotImplementedError
+
+    def _prune(self, name, module, statistics, sparsity, protected):
+        """Prune ``module`` in place; return (selected zero elements, extra report fields)."""
+        raise NotImplementedError
+
+    def _report_extra(self, report, protected):
+        return {}
+
+    @torch.no_grad()
+    def apply(self, batches, sparsity, protected=None):
+        """Prune once at ``sparsity`` (scalar or one value per block)."""
+        if not self.active or self.applied:
+            raise RuntimeError(f"Apply once inside a {type(self).__name__} context")
+        # Validate before any forward or mutation, including empty calibration.
+        sparsities = resolve_layer_sparsities(sparsity, len(self.groups))
+        protected = self._validated_protection(protected, sparsities)
+        batches = validate_calibration(self.model, self.stack, batches)
+        self.applied = True
+        method = self._method_name(protected)
+        if all(value == 0 for value in sparsities):
+            self.report = {"method": method, "requested_sparsity": sparsity, "projections": []}
+            return self.report
+        device = next(self.model.parameters()).device
+        cached, masks = capture_block_inputs(self.model, self.stack, batches)
+        del batches
+        report = []
+        for layer, group, layer_sparsity in zip(self.stack.layers, self.groups, sparsities, strict=True):
+            statistics = self._statistics(group, device)
+            collect_projection_inputs(layer, group, cached, masks,
+                                      lambda name, real: self._accumulate(statistics, name, real))
+            for name, module in group.items():
+                self.backups.append((module, module.weight.detach().cpu().clone()))
+                removed, extra = self._prune(name, module, statistics, layer_sparsity, protected)
+                statistics.pop(name, None)
+                digest = hashlib.sha256(module.weight.eq(0).cpu().numpy().tobytes()).hexdigest()
+                report.append({"module": name, "weight_elements": module.weight.numel(), "selected_zero_elements": removed,
+                               "nonzero_elements": count_nonzero(module.weight), "zero_pattern_sha256": digest, **extra})
+            del statistics
+            # The next block sees the effect of every already-pruned block.
+            cached = propagate_block(layer, cached)
+        self.report = {"method": method, "requested_sparsity": sparsity, "part": self.part, "projections": report,
+                       "padding": "excluded", "calibration": "sequential_blocks", **self._report_extra(report, protected)}
+        if isinstance(sparsity, (list, tuple)):
+            sizes = self.layer_sizes()
+            self.report["layer_sparsities"] = list(sparsities)
+            self.report["size_weighted_requested_sparsity"] = sum(s * n for s, n in zip(sparsities, sizes)) / sum(sizes)
+        return self.report
+
+
+class WandaPruning(SequentialPruning):
+    """Row-wise Wanda (|weight| * input L2 norm); optional ``ProtectedLines`` protection."""
+
+    method = "wanda_sequential_v1"
+
+    def _validated_protection(self, protected, sparsities):
         if protected is None:
             return None
         if not isinstance(protected, Mapping):
             raise ValueError("protected must map projection names to ProtectedLines")
-        modules = {name: module for group in self.groups for name, module in group.items()}
+        modules = {name: (module, sparsities[index]) for index, group in enumerate(self.groups)
+                   for name, module in group.items()}
         unknown = sorted(set(protected) - set(modules))
         if unknown:
             raise ValueError(f"Unknown protected projections: {unknown[:3]}")
         for name, lines in protected.items():
             if not isinstance(lines, ProtectedLines):
                 raise ValueError(f"Protection for {name} must be ProtectedLines")
-            shape = tuple(modules[name].weight.shape)
-            count = math.floor(shape[1] * sparsity + 1e-10)
+            module, layer_sparsity = modules[name]
+            shape = tuple(module.weight.shape)
+            count = math.floor(shape[1] * layer_sparsity + 1e-10)
             _check_protected_budget(shape, lines, count, name)
         return dict(protected)
 
-    @torch.no_grad()
-    def apply(self, batches, sparsity, protected=None):
-        """Prune once. ``protected`` maps projection names to ``ProtectedLines``.
+    def _method_name(self, protected):
+        return "wanda_sequential_v1" if protected is None else "wanda_sequential_protected_v1"
 
-        Passing a mapping (even empty) selects the protected, per-matrix matched
-        path; an empty mapping reproduces plain Wanda's zero pattern.
-        """
-        if not self.active or self.applied:
-            raise RuntimeError("Apply once inside a WandaPruning context")
-        # Validate before any forward or mutation, including empty calibration.
-        wanda_indices(torch.ones(1, 1), torch.ones(1), sparsity)
-        protected = self._validated_protection(protected, sparsity)
-        batches = validate_calibration(self.model, self.stack, batches)
-        self.applied = True
-        method = "wanda_sequential_v1" if protected is None else "wanda_sequential_protected_v1"
-        if sparsity == 0:
-            self.report = {"method": method, "requested_sparsity": 0, "projections": []}
-            return self.report
-        device = next(self.model.parameters()).device
-        cached, masks = capture_block_inputs(self.model, self.stack, batches)
-        del batches
-        report = []
-        for layer, group in zip(self.stack.layers, self.groups, strict=True):
-            squares = {name: torch.zeros(module.in_features, device=device, dtype=torch.float32) for name, module in group.items()}
+    def _statistics(self, group, device):
+        return {name: torch.zeros(module.in_features, device=device, dtype=torch.float32) for name, module in group.items()}
 
-            def accumulate(name, real):
-                squares[name].add_(real.square().sum(dim=0))
+    def _accumulate(self, statistics, name, real):
+        statistics[name].add_(real.square().sum(dim=0))
 
-            collect_projection_inputs(layer, group, cached, masks, accumulate)
-            for name, module in group.items():
-                self.backups.append((module, module.weight.detach().cpu().clone()))
-                norm = squares[name].sqrt()
-                extra = {}
-                if protected is None:
-                    # Limit temporary ranking memory to 128 output rows.
-                    removed = 0
-                    for start in range(0, module.out_features, 128):
-                        weight = module.weight[start:start + 128]
-                        indices = wanda_indices(weight, norm, sparsity)
-                        weight.scatter_(1, indices, 0)
-                        removed += indices.numel()
-                else:
-                    lines = protected.get(name, ProtectedLines())
-                    selected, reallocated = protected_wanda_selection(module.weight, norm, sparsity, lines)
-                    module.weight.masked_fill_(selected, 0)
-                    removed = int(selected.sum())
-                    del selected
-                    extra = {"protected_elements": lines.count(tuple(module.weight.shape)), "reallocated_elements": reallocated}
-                digest = hashlib.sha256(module.weight.eq(0).cpu().numpy().tobytes()).hexdigest()
-                report.append({"module": name, "weight_elements": module.weight.numel(), "selected_zero_elements": removed,
-                               "nonzero_elements": count_nonzero(module.weight), "zero_pattern_sha256": digest, **extra})
-            # The next block sees the effect of every already-pruned block.
-            cached = propagate_block(layer, cached)
-        self.report = {"method": method, "requested_sparsity": sparsity, "part": self.part, "projections": report,
-                       "padding": "excluded", "ranking": "per_output_row_stable", "calibration": "sequential_blocks"}
+    def _prune(self, name, module, statistics, sparsity, protected):
+        norm = statistics[name].sqrt()
+        if protected is None:
+            # Limit temporary ranking memory to 128 output rows.
+            removed = 0
+            for start in range(0, module.out_features, 128):
+                weight = module.weight[start:start + 128]
+                indices = wanda_indices(weight, norm, sparsity)
+                weight.scatter_(1, indices, 0)
+                removed += indices.numel()
+            return removed, {}
+        lines = protected.get(name, ProtectedLines())
+        selected, reallocated = protected_wanda_selection(module.weight, norm, sparsity, lines)
+        module.weight.masked_fill_(selected, 0)
+        removed = int(selected.sum())
+        del selected
+        return removed, {"protected_elements": lines.count(tuple(module.weight.shape)), "reallocated_elements": reallocated}
+
+    def _report_extra(self, report, protected):
+        extra = {"ranking": "per_output_row_stable"}
         if protected is not None:
-            self.report["protection"] = {
+            extra["protection"] = {
                 "budget_matching": "per_matrix_equal_to_plain_wanda",
                 "reallocation": "lowest_wanda_metric_within_matrix_row_major_ties",
                 "protected_projections": len(protected),
                 "protected_elements": sum(item["protected_elements"] for item in report),
                 "reallocated_elements": sum(item["reallocated_elements"] for item in report),
             }
-        return self.report
+        return extra

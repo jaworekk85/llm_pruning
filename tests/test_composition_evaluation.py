@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pytest
 import torch
-from transformers import Qwen2Config, Qwen2ForCausalLM
+from transformers import LlamaConfig, LlamaForCausalLM, Qwen2Config, Qwen2ForCausalLM
 
 from experiments.icml2027.run_composition_screen import evaluate_episodes, make_calibration, main, preflight, run_screen
 from llm_pruning.composition_analysis import paired_composition_summary
@@ -183,3 +183,28 @@ def test_preflight_and_freeze_no_model_or_results(tmp_path, monkeypatch, capsys)
     with pytest.raises(FileExistsError):
         main()
     assert not (tmp_path / 'results').exists()
+
+
+def test_sparsegpt_layer_band_screen_conditions_and_restoration(tmp_path, tiny_loaded):
+    config = replace(dataset_config(tmp_path), experiment_name='bands', pruner='sparsegpt',
+                     calibration_modes=('composed',),
+                     layer_bands={'width': 1, 'stride': 1, 'band_retained': .75})
+    model = LlamaForCausalLM(LlamaConfig(vocab_size=tiny_loaded.model.config.vocab_size, hidden_size=16,
+        intermediate_size=32, num_hidden_layers=2, num_attention_heads=2, num_key_value_heads=1,
+        max_position_embeddings=1024, eos_token_id=tiny_loaded.tokenizer.eos_token_id)).eval()
+    loaded = LoadedModel(model, tiny_loaded.tokenizer, torch.device('cpu'))
+    original = {name: p.clone() for name, p in model.named_parameters()}
+    with patch('experiments.icml2027.run_composition_screen.load_model', return_value=loaded):
+        output = run_screen(config, tmp_path / 'results')
+    metrics = json.loads((output / 'metrics.json').read_text())
+    assert [m['layer_profile'] for m in metrics] == ['uniform', 'uniform', 'band0-0', 'band1-1']
+    pruned = [m for m in metrics if m['retained_fraction'] < 1]
+    assert all(m['pruner'] == 'sparsegpt' for m in pruned)
+    report = json.loads((output / f"pruning_{pruned[1]['condition']}.json").read_text())
+    assert report['method'] == 'sparsegpt_sequential_v1' and report['layer_sparsities'] == [.25, .75]
+    assert json.loads((output / 'manifest.json').read_text())['pruner'] == 'sparsegpt_sequential_v1'
+    assert all(torch.equal(p, original[name]) for name, p in model.named_parameters())
+    with pytest.raises(ValueError, match='pruner'):
+        replace(config, pruner='magnitude')
+    with pytest.raises(ValueError, match='layer_bands'):
+        replace(config, layer_bands={'width': 1})

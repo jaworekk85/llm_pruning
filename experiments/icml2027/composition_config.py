@@ -11,6 +11,9 @@ from pathlib import Path
 from llm_pruning.run_artifacts import file_fingerprint
 
 
+PRUNERS = {"wanda": "src/llm_pruning/wanda.py", "sparsegpt": "src/llm_pruning/sparsegpt.py"}
+
+
 @dataclass(frozen=True)
 class CompositionConfig:
     experiment_name: str
@@ -42,8 +45,25 @@ class CompositionConfig:
     # Optional: take calibration (discovery split) from another dataset of the same family,
     # so masks stay fixed across evaluated difficulty levels. None = the evaluated dataset.
     calibration_dataset_path: Path | None = None
+    # Calibrated pruner for retained fractions < 1.
+    pruner: str = "wanda"
+    # Optional layer-band reallocation at each model-level budget: {"width", "stride",
+    # "band_retained"}. Adds one condition per band start (0, stride, ...) where that band
+    # keeps band_retained and the other layers share the rest; uniform stays included.
+    layer_bands: dict | None = None
 
     def __post_init__(self):
+        if self.pruner not in PRUNERS:
+            raise ValueError(f"pruner must be one of {sorted(PRUNERS)}")
+        if self.layer_bands is not None:
+            bands = self.layer_bands
+            if not isinstance(bands, dict) or set(bands) != {"width", "stride", "band_retained"}:
+                raise ValueError("layer_bands needs exactly width, stride and band_retained")
+            if any(type(bands[k]) is not int or bands[k] < 1 for k in ("width", "stride")):
+                raise ValueError("layer_bands width/stride must be positive integers")
+            value = bands["band_retained"]
+            if type(value) not in (int, float) or not math.isfinite(value) or not 0 < value <= 1:
+                raise ValueError("layer_bands band_retained must lie in (0, 1]")
         if not isinstance(self.experiment_name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}", self.experiment_name):
             raise ValueError("experiment_name must be a simple directory name")
         if not isinstance(self.model_name, str) or not self.model_name.strip():
@@ -114,6 +134,8 @@ class CompositionConfig:
                  "src/llm_pruning/short_answers.py", "src/llm_pruning/linked_tasks.py",
                  "src/llm_pruning/composition_analysis.py", "src/llm_pruning/wanda.py",
                  "experiments/icml2027/composition_controls.py", "experiments/icml2027/controlled_composition.py"]
+        if self.pruner != "wanda":
+            paths.append(PRUNERS[self.pruner])
         implementation = {name: file_fingerprint(root / name)["sha256"] for name in paths}
         return {"schema_version": 1, "chosen_on_split": "validation", "implementation_sha256": implementation,
                 "dataset_sha256": file_fingerprint(self.dataset_path)["sha256"],

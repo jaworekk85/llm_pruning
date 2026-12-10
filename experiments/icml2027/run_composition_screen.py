@@ -26,7 +26,10 @@ from llm_pruning.models import load_model
 from llm_pruning.prompt_records import load_prompt_records
 from llm_pruning.run_artifacts import RunArtifacts, file_fingerprint
 from llm_pruning.short_answers import encode_short_prompts, generate_short_answers, short_answer_protocol
-from llm_pruning.wanda import WandaPruning, model_cost
+from llm_pruning.sparsegpt import SparseGPTPruning
+from llm_pruning.wanda import WandaPruning, band_sparsities, model_cost, projection_layer_sizes, projection_layers
+
+PRUNER_CLASSES = {"wanda": WandaPruning, "sparsegpt": SparseGPTPruning}
 
 
 def preflight(config):
@@ -131,6 +134,20 @@ def evaluate_episodes(loaded, episodes, config):
     return rows
 
 
+def layer_profiles(config, model, budget):
+    """[(suffix, per-layer sparsity or scalar)] for one model-level budget: uniform first,
+    then one band profile per start when ``layer_bands`` is configured."""
+    profiles = [("", 1 - budget)]
+    if config.layer_bands is None or budget == 1:
+        return profiles
+    sizes = projection_layer_sizes(projection_layers(model))
+    width, stride = config.layer_bands["width"], config.layer_bands["stride"]
+    for start in range(0, len(sizes) - width + 1, stride):
+        values = band_sparsities(sizes, 1 - budget, (start, start + width), 1 - config.layer_bands["band_retained"])
+        profiles.append((f"_band{start}-{start + width - 1}", values))
+    return profiles
+
+
 def _sync(loaded):
     if loaded.device.type == "cuda":
         torch.cuda.synchronize(loaded.device)
@@ -146,7 +163,7 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
     if not config.fixture_run and config.revision is None:
         raise ValueError("Pin an immutable model revision before a pretrained research run")
     with RunArtifacts(output_dir, REPO_ROOT, config.to_dict(), run_kind="composition_screen",
-                      dataset=file_fingerprint(config.dataset_path), pruner="wanda_sequential_v1",
+                      dataset=file_fingerprint(config.dataset_path), pruner=PRUNER_CLASSES[config.pruner].method,
                       calibration_dataset=(file_fingerprint(config.calibration_dataset_path)
                                            if config.calibration_dataset_path else None),
                       model={"identifier": config.model_name, "requested_revision": config.revision},
@@ -169,6 +186,8 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
         calibration = {(mode, seed): make_calibration(loaded, discovery, config, mode, seed)
                        for mode in config.calibration_modes for seed in config.calibration_seeds}
         dense_cost = model_cost(loaded.model)
+        # Refuse infeasible band profiles before any evaluation.
+        profiles = {budget: layer_profiles(config, loaded.model, budget) for budget in config.retained_fractions}
         _sync(loaded)
         started = time.perf_counter()
         baseline = evaluate_episodes(loaded, episodes, config)
@@ -176,15 +195,18 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
         baseline_seconds = time.perf_counter() - started
         summaries = []
         with (output_dir / "decisions.csv").open("x", encoding="utf-8", newline="") as handle:
-            fields = ["condition", "calibration_mode", "calibration_seed", "retained_fraction", *baseline[0].keys()]
+            fields = ["condition", "calibration_mode", "calibration_seed", "retained_fraction", "layer_profile",
+                      *baseline[0].keys()]
             writer = csv.DictWriter(handle, fieldnames=fields)
             writer.writeheader()
             for mode in config.calibration_modes:
                 for seed in config.calibration_seeds:
                     batches, ledger = calibration[(mode, seed)]
                     run.write_json(f"calibration_{mode}_{seed}.json", ledger)
-                    for budget in sorted(config.retained_fractions, reverse=True):
-                        condition = f"{mode}_seed{seed}_retained{budget:.17g}"
+                    for budget, (suffix, sparsity) in [(b, p) for b in sorted(config.retained_fractions, reverse=True)
+                                                        for p in profiles[b]]:
+                        condition = f"{mode}_seed{seed}_retained{budget:.17g}{suffix}"
+                        profile = suffix.removeprefix("_") or "uniform"
                         pruning_seconds = 0.
                         backup_bytes = 0
                         peak = None
@@ -194,10 +216,10 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
                         else:
                             if loaded.device.type == "cuda":
                                 torch.cuda.reset_peak_memory_stats(loaded.device)
-                            with WandaPruning(loaded.model) as pruning:
+                            with PRUNER_CLASSES[config.pruner](loaded.model) as pruning:
                                 _sync(loaded)
                                 started = time.perf_counter()
-                                report = pruning.apply(batches, 1 - budget)
+                                report = pruning.apply(batches, sparsity)
                                 _sync(loaded)
                                 pruning_seconds = time.perf_counter() - started
                                 cost = model_cost(loaded.model, pruning.groups)
@@ -214,7 +236,8 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
                         summary["behavioral_controls"] = control_summary(baseline, current, seed=config.seed,
                             bootstrap_samples=config.bootstrap_samples, confidence=config.confidence)
                         summary.update(condition=condition, calibration_mode=mode, calibration_seed=seed,
-                            retained_fraction=budget, calibration_tokens=config.calibration_token_budget,
+                            retained_fraction=budget, layer_profile=profile, pruner=config.pruner,
+                            calibration_tokens=config.calibration_token_budget,
                             cost=cost, pruning_seconds=pruning_seconds, evaluation_seconds=seconds,
                             peak_cuda_allocated_bytes=peak, cpu_restoration_backup_bytes=backup_bytes,
                             baseline_reused=budget == 1)
@@ -227,12 +250,14 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
                         summaries.append(summary)
                         run.write_json(f"pruning_{condition}.json", report)
                         writer.writerows({"condition": condition, "calibration_mode": mode,
-                            "calibration_seed": seed, "retained_fraction": budget, **row} for row in current)
+                            "calibration_seed": seed, "retained_fraction": budget, "layer_profile": profile,
+                            **row} for row in current)
         run.write_json("metrics.json", summaries)
         run.write_json("protocol_candidate.json", config.protocol())
         run.complete(["# Composition pruning screen", "", "Status: complete.",
                       f"Split: {config.split}; episodes: {len(episodes)}; knowledge: {config.knowledge_scope}",
                       f"Conditions: {len(summaries)}; baseline computed once; fixture_run={config.fixture_run}",
+                      f"Pruner: {config.pruner}; layer bands: {config.layer_bands or 'none (uniform)'}",
                       "Read metrics.json for A/B/composed/oracle/staged accuracy, malformed rates and paired intervals.",
                       "Primary metrics use reference cases; paired behavioral probes are reported separately.",
                       "Source-group bootstrap is exploratory/pointwise; no power, mechanism or novelty guarantee.",

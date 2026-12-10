@@ -115,3 +115,33 @@ def test_invalid_padding_and_empty_calibration_cleanup(tiny_model):
         with pytest.raises(ValueError, match="nonempty"):
             pruning.apply([], .5)
     assert all(not module._forward_pre_hooks for module in tiny_model.modules())
+
+
+def test_band_sparsities_keep_the_model_budget_and_refuse_infeasible_profiles():
+    from llm_pruning.wanda import band_sparsities
+    sizes = [10, 10, 20, 10]
+    values = band_sparsities(sizes, .5, (1, 3), .4)
+    assert values[1] == values[2] == .4 and abs(values[0] - .65) < 1e-12 and values[0] == values[3]
+    assert abs(sum(s * n for s, n in zip(values, sizes)) / sum(sizes) - .5) < 1e-12
+    with pytest.raises(ValueError):
+        band_sparsities(sizes, .9, (0, 3), .1)  # outside would need > 1
+    with pytest.raises(ValueError):
+        band_sparsities(sizes, .5, (0, 4), .3)  # band covers every layer
+    with pytest.raises(ValueError):
+        band_sparsities(sizes, .5, (2, 2), .3)
+
+
+def test_per_layer_sparsity_list_sets_each_block_row_budget(tiny_model):
+    from llm_pruning.wanda import band_sparsities
+    with WandaPruning(tiny_model) as pruning:
+        values = band_sparsities(pruning.layer_sizes(), .5, (0, 1), .25)
+        report = pruning.apply(calibration(tiny_model), values)
+        for group, sparsity in zip(pruning.groups, values):
+            for module in group.values():
+                expected = int(module.in_features * sparsity + 1e-10)
+                assert torch.all(module.weight.eq(0).sum(dim=1) == expected)
+        assert report["layer_sparsities"] == values
+        assert abs(report["size_weighted_requested_sparsity"] - .5) < 1e-12
+    with pytest.raises(ValueError):
+        with WandaPruning(tiny_model) as pruning:
+            pruning.apply(calibration(tiny_model), [.5])
