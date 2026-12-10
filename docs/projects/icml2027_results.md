@@ -51,6 +51,7 @@ modes {composed, mixed} x seeds {11, 23, 37}; 4096 discovery tokens per calibrat
 | `{lookup,add_directb}_server_probes_both16_001` | protected configs | 41e527c | discovery probes (heads + MLP/128, 16 groups): top-16 lookup = 5 layer-0 heads + heads in layers 11–17 + L2 MLP group 81; add = 6 layer-0 heads + heads in 4–23 + 2 MLP groups |
 | `{lookup,add_directb}_server_protected_r04_128_001` | protected configs | 41e527c | **failed**: shared-KV protection of several layer-0 heads leaves too few unprotected `k_proj` weights at keep .4; rerun with `--shared-kv ignore` as `*_kvignore_128_002` (queue f, 2026-12-09) |
 | `{lookup,add_directb}_qwen{1p5b,3b}_wanda_128_001` (+ margins, analysis) | `composition_*_qwen*_wanda_128` | 41e527c | dense composed: lookup 1.5B .53, 3B .73, 7B .96; add 1.5B .13, 3B .23, 7B .93. Keep .4 collapses both small models (staged ≤ .23). **lookup 3B keep .5: staged .85–.95, composed .31–.40, matched +.44 to +.52 (6/6 CI>0)**; 1.5B no composed-specific effect; add 3B at floor (dense composed .23) |
+| `{lookup,add_directb}_server_protected_r04_kvignore_128_002` | `*_protected_kvignore_128`, `--shared-kv ignore` | 9302e99 | keep .4, composed calib, 3 seeds; mean composed: **lookup** plain .763, selected .766 (.70–.83), random .729, layer-cost-matched .741; **add** plain .216, selected .190, random .135, layer-cost-matched .183. Constituents unchanged. **No mitigation**: protecting 16 discovery-selected components does not beat plain Wanda; vs matched controls at most a few points (within seed spread) |
 
 Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjusted model
 (|log-odds| 5–8 under quasi-separation, e.g. −5.4 where raw was 0); use the `_firth_` runs.
@@ -94,6 +95,10 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
    at keep .5 (+.44–.52 beyond margin), where its constituents are still ≥ .85. Smaller models
    are weaker at composing even dense (1.5B lookup .53; add .13–.23) and collapse earlier, so
    their contrasts are at floor. The sparsity at which the gap opens differs by size.
+
+10. **Small component protection does not mitigate.** 16 discovery-selected heads/MLP groups
+    (Q/O rows only) leave composed at the plain-Wanda level in both families. Consistent with
+    distributed damage (observation 8). Next candidate: layer-band sparsity reallocation.
 
 ## Open follow-ups
 

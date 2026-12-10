@@ -27,7 +27,8 @@ Errors echo the intermediate; fragile items have a low dense composed margin.
 Localization (keep .4): no single layer repairs composed; layers 11, 18 help; logit lens:
 final overtakes intermediate at layers 22-24 dense, often not after pruning.
 Scaling: 3B lookup keep .5 composed .31-.40 vs staged .85-.95 (+.44-.52 beyond margin);
-1.5B and add-3B at floor. Protected screen failed (shared-KV infeasible); rerun kv-ignore (`queuef`).
+1.5B and add-3B at floor. Protected screen (16 discovery components, kv-ignore): no mitigation
+(composed = plain Wanda, both families). Next mitigation idea: layer-band sparsity reallocation.
 Planned: Llama-3.1-8B (needs HF token), quantization + SparseGPT, SOCRATES; test last.
 
 Factual closed-book track (SOCRATES): design only, `docs/factual_composition_design.md`.
