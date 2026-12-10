@@ -1,4 +1,4 @@
-# Status — 2026-12-05
+# Status — 2026-12-10
 
 Main paper: ICML 2027 or IJCAI 2027 (undecided). UCT on hold (not closed); Waikato
 independent (strategy §Venues). Side, blocked time only: ICCV, `docs/projects/iccv2027.md`.
@@ -9,7 +9,9 @@ Phase 1 done; 7B dense + exploratory Wanda validation screens (below); no test/c
 
 ## Verified
 
-- Server env (2026-12-05): torch 2.6.0+cu124, transformers 5.26.0; 367 tests pass; GPU 0 BF16.
+- Server env (2026-12-05): torch 2.6.0+cu124, transformers 5.26.0; 389 tests pass; GPU 0 BF16.
+- New (2026-12-10): SparseGPT (`sparsegpt.py`), layer-band budget reallocation (`band_sparsities`),
+  screen `pruner`/`layer_bands`; alias-set answers + blank policies; SOCRATES importer.
 - New generic tool: component-protected Wanda with per-matrix matched budgets and
   random/layer-cost-matched controls, plus discovery-only answer-loss probes that select
   components to protect, and a validation protected-composition screen
@@ -28,10 +30,11 @@ Localization (keep .4): no single layer repairs composed; layers 11, 18 help; lo
 final overtakes intermediate at layers 22-24 dense, often not after pruning.
 Scaling: 3B lookup keep .5 composed .31-.40 vs staged .85-.95 (+.44-.52 beyond margin);
 1.5B and add-3B at floor. Protected screen (16 discovery components, kv-ignore): no mitigation
-(composed = plain Wanda, both families). Next mitigation idea: layer-band sparsity reallocation.
-Planned: Llama-3.1-8B (needs HF token), quantization + SparseGPT, SOCRATES; test last.
+(composed = plain Wanda, both families). Running (queue g, ~10 h): layer-band sweep at keep .4
+and SparseGPT grid, both families; then (queue h) SOCRATES dense discovery competence.
+Planned: Llama-3.1-8B (needs HF token), quantization screen adapter; test last.
 
-Factual closed-book track (SOCRATES): design only, `docs/factual_composition_design.md`.
+SOCRATES: imported (7,057 episodes, fact-component splits), `docs/factual_composition_design.md` §9.
 ICCV side (Qwen2-VL-2B, exploratory): quantization (RTN/AWQ 3-bit) hurts binding, not controls, on
 synthetic and real images; pruning only on synthetic; matched noise not. `docs/projects/iccv2027.md`.
 Limits: exploratory uncertainty/point flags; context use ≠ factual storage;

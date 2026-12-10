@@ -26,7 +26,7 @@ from llm_pruning.components import ComponentId, ComponentRegistry
 from llm_pruning.linked_tasks import STATIC_VARIANTS
 from llm_pruning.models import load_model
 from llm_pruning.run_artifacts import RunArtifacts, file_fingerprint
-from llm_pruning.short_answers import format_short_prompt, short_answer_protocol
+from llm_pruning.short_answers import format_short_prompt, is_plain_policy, short_answer_protocol
 
 
 GRANULARITIES = {"attention_head": ("attention_head",), "mlp_group": ("mlp_group",),
@@ -55,7 +55,7 @@ def discovery_records(config, *, labels, max_source_groups):
 
 
 def answer_examples(records, tokenizer, policy):
-    prefix = " " if policy == "plain_short_v1" else ""
+    prefix = " " if is_plain_policy(policy) else ""
     return [AnswerExample(r.id, format_short_prompt(r.prompt, tokenizer, policy), prefix + r.target.strip(),
                           r.metadata["variant"], r.metadata["source_group_id"]) for r in records]
 

@@ -1,4 +1,9 @@
-"""Strict integer short answers and greedy generation; no answer extraction by guessing."""
+"""Short answers and greedy generation; no answer extraction by guessing.
+
+Policies: ``plain_short_v1``/``tokenizer_chat_v1`` ask for one integer (strict parser);
+``plain_blank_v1``/``tokenizer_chat_blank_v1`` ask to fill a ``___`` blank with free
+text, scored against alias sets (``alias_answers.alias_match``).
+"""
 from __future__ import annotations
 
 import hashlib
@@ -22,24 +27,42 @@ def parse_integer(text: str) -> int | None:
     return int(value.removesuffix("."))
 
 
+INTEGER_INSTRUCTION = "Reply with one integer only."
+BLANK_INSTRUCTION = "Fill in the blank (___). Reply with the missing words only."
+# policy -> (formatting, instruction, parser)
+SHORT_POLICIES = {
+    "plain_short_v1": ("plain", INTEGER_INSTRUCTION, "strict_integer_v1"),
+    "tokenizer_chat_v1": ("chat", INTEGER_INSTRUCTION, "strict_integer_v1"),
+    "plain_blank_v1": ("plain", BLANK_INSTRUCTION, "alias_match_v1"),
+    "tokenizer_chat_blank_v1": ("chat", BLANK_INSTRUCTION, "alias_match_v1"),
+}
+
+
+def is_plain_policy(policy: str) -> bool:
+    if policy not in SHORT_POLICIES:
+        raise ValueError(f"Unknown short-answer policy: {policy}")
+    return SHORT_POLICIES[policy][0] == "plain"
+
+
 def short_answer_protocol(tokenizer, policy: str) -> dict:
-    if policy not in {"plain_short_v1", "tokenizer_chat_v1"}:
-        raise ValueError("Use plain_short_v1 or tokenizer_chat_v1")
+    if policy not in SHORT_POLICIES:
+        raise ValueError(f"Use one of {sorted(SHORT_POLICIES)}")
+    style, instruction, parser = SHORT_POLICIES[policy]
     template = None
-    if policy == "tokenizer_chat_v1":
+    if style == "chat":
         if not tokenizer.chat_template:
             raise ValueError("Native chat requires an explicit tokenizer chat template")
         template = tokenizer.get_chat_template()
     return {"policy": policy, "add_special_tokens": template is None,
             "template_sha256": hashlib.sha256(template.encode()).hexdigest() if template else None,
-            "instruction": "Reply with one integer only.", "parser": "strict_integer_v1",
+            "instruction": instruction, "parser": parser,
             "decoding": "greedy", "instruction_language": "en"}
 
 
 def format_short_prompt(prompt: str, tokenizer, policy: str) -> str:
     protocol = short_answer_protocol(tokenizer, policy)
     content = prompt.strip() + "\n" + protocol["instruction"]
-    if policy == "plain_short_v1":
+    if is_plain_policy(policy):
         return content + "\nAnswer:"
     return tokenizer.apply_chat_template(
         [{"role": "user", "content": content}], tokenize=False, add_generation_prompt=True,

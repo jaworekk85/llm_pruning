@@ -9,7 +9,7 @@ import statistics
 from collections import defaultdict
 from typing import Iterable, Sequence
 
-from llm_pruning.short_answers import format_short_prompt, short_answer_protocol
+from llm_pruning.short_answers import format_short_prompt, is_plain_policy, short_answer_protocol
 
 
 def length_stats(values: Sequence[int]) -> dict:
@@ -43,7 +43,7 @@ def audit_short_prompts(tokenizer, records: Iterable, policy: str, *, context_li
         raise ValueError("Provide records to audit")
     protocol = short_answer_protocol(tokenizer, policy)
     special = protocol["add_special_tokens"]
-    prefix = (" " if policy == "plain_short_v1" else "") if answer_prefix is None else answer_prefix
+    prefix = (" " if is_plain_policy(policy) else "") if answer_prefix is None else answer_prefix
     rows, groups, pieces = [], defaultdict(list), {}
     boundary_failures = []
     for record in records:

@@ -21,7 +21,7 @@ from experiments.icml2027.composition_config import CompositionConfig
 from experiments.icml2027.composition_controls import control_summary, reference_rows
 from experiments.icml2027.controlled_composition import BENCHMARK_ID, validate_controlled_benchmark
 from llm_pruning.composition_analysis import paired_composition_summary
-from llm_pruning.linked_tasks import STATIC_VARIANTS, decision, staged_record, validate_linked_records
+from llm_pruning.linked_tasks import STATIC_VARIANTS, decision, stage_placeholder, staged_record, validate_linked_records
 from llm_pruning.models import load_model
 from llm_pruning.prompt_records import load_prompt_records
 from llm_pruning.run_artifacts import RunArtifacts, file_fingerprint
@@ -115,7 +115,7 @@ def evaluate_episodes(loaded, episodes, config):
     staged, invalid = [], []
     for episode_id, episode in sorted(episodes.items()):
         a = a_rows[episode_id]
-        record = staged_record(episode, a["prediction"] if a["valid"] else 0)
+        record = staged_record(episode, a["prediction"] if a["valid"] else stage_placeholder(episode["a"]))
         if a["valid"]:
             staged.append(record)
         else:

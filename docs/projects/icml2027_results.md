@@ -102,25 +102,25 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
 
 ## Open follow-ups
 
-- **Running (queue e, 2026-12-08, `results/logs/queue_2026-12-08e.sh`):** discovery probes
-  (heads + MLP groups of 128, 16 groups, top-16; score composed − max(A, B) NLL damage) →
-  validation protected screen at keep .4 (composed calibration, seeds 11/23/37; selected vs
-  plain vs random and layer-cost-matched protection x3), lookup v1 then lookup_add; then
-  Qwen2.5 1.5B (rev `989aa79`) and 3B (`aa8e725`) dense + grid + margins on both families.
-  Layer 11/18 restoration came from validation, so it is not used for selection.
-- **Planned for the paper (agreed 2026-12-08; in order of value; none started):**
-  1. *Mitigation follow-up* after queue e: if selected components beat matched controls, add
-     a budget sweep (keep .5/.4) and the target-informed calibration baseline; if not, try
-     layer-wise sparsity reallocation (protect a layer band by giving it a lower sparsity at
-     the same model-level budget) with matched random-band controls.
+- **Running (queues g, h, 2026-12-10, `results/logs/queue_2026-12-10{g,h}.sh`):** per family
+  (lookup v1, then lookup_add direct_b), 7B validation, 128 groups, composed calibration:
+  (1) *layer-band sweep* at model keep .4: uniform plus every 4-layer band (start 0, 4, ..., 24)
+  kept at .7 while the other layers share the rest (same size-weighted model budget), seeds
+  11/23/37. All positions are swept, so this is a validation *selection* step; a chosen band
+  would be claimed only on test. (2) *SparseGPT grid* keep .5/.4, composed + mixed, seeds
+  11/23/37 (block 128, damping .01, escalated x10 on failed factorization and reported).
+  Margin analysis with the earlier Wanda bin edges after each. Then (queue h) SOCRATES dense
+  competence on discovery (`socrates_qwen7b_discovery`, fill-in-the-blank chat policy).
+  SparseGPT GPU smoke (2 groups): ~5 min pruning per condition, peak 20 GiB; 1 of 196
+  projections needed damping .1.
+- **Planned for the paper (agreed 2026-12-08; in order of value):**
+  1. *Mitigation*: component protection failed (observation 10); layer bands running (above).
   2. *Second model family*: Llama-3.1-8B-Instruct (Llama adapters exist; gated on HF: needs
      the user's accepted license + token on the server, never in configs). Same configs.
-  3. *Second compression method*: quantization (RTN and AWQ exist in `weight_compression.py`,
-     validated on the ICCV path) and SparseGPT (not implemented; needs OBS-style row updates
-     with a damped Hessian per layer). Requires a compressor interface in the screen in place
-     of the hard-wired `WandaPruning`.
-  4. *SOCRATES closed-book track*: implement the importer and splits per
-     `docs/factual_composition_design.md` (design only so far); dense baseline first.
+  3. *Second compression method*: SparseGPT implemented and running (`sparsegpt.py`; screen
+     `pruner`). Quantization (RTN/AWQ in `weight_compression.py`) still needs a screen adapter.
+  4. *SOCRATES closed-book track*: imported (`socrates_v1_import_002`, see
+     `docs/factual_composition_design.md` §9); dense discovery competence queued.
 - Mitigation: protect layers 11/18 (or components selected on discovery) vs random and
   layer-cost-matched protection at the same budget (`docs/protected_pruning.md`).
 - Localization with multi-layer windows (e.g. 20–24) and component-level probes on discovery.

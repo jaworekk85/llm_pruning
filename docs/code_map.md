@@ -26,7 +26,9 @@ Read the named module for a task; avoid opening datasets/results wholesale.
 | `discovery_selection.py` | Completed discovery-run provenance/coverage checks and generic per-target activation selectivity rankings. |
 | `causal_evaluation.py` | Seeded disjoint random/layer/cost-matched masks, same-example MC evaluation, paired per-target damage and control contrasts. |
 | `mask_uncertainty.py` | Paired crossed bootstrap, finite-mask-pool correction, multiplicity and validation-only mask precision planning. See `docs/mask_uncertainty.md`. |
-| `wanda.py` | Reversible sequential-block, row-wise Wanda; explicit `decoder_stack` adapters (Llama/Qwen2 `model.layers`; Qwen2-VL/2.5-VL language decoder with image calibration; Qwen2-VL vision blocks via `part="vision"`, packed tokens), padding-aware norms, actual dense storage/nonzero counts; optional `ProtectedLines` protection with per-matrix matched budgets. |
+| `wanda.py` | `SequentialPruning` base (calibration capture, block propagation, CPU restoration; per-layer sparsity lists, `band_sparsities` at a fixed model budget) and reversible row-wise Wanda; explicit `decoder_stack` adapters (Llama/Qwen2 `model.layers`; Qwen2-VL/2.5-VL language decoder with image calibration; Qwen2-VL vision blocks via `part="vision"`, packed tokens), padding-aware norms, actual dense storage/nonzero counts; optional `ProtectedLines` protection with per-matrix matched budgets. |
+| `sparsegpt.py` | Sequential unstructured SparseGPT (OBS updates, damped Hessian with escalation) on the same adapters/loop as Wanda (`SequentialPruning`). |
+| `alias_answers.py` | Free-text answers vs alias sets (`alias_match_v1`: normalization, first line, whole-word match) and answer extraction for staging. |
 | `protected_pruning.py` | Component IDs → protected weight rows/columns (GQA-aware), footprints, unprotected/selected/random/layer-cost-matched protection conditions and the task-agnostic `run_protection_conditions` loop. See `docs/protected_pruning.md`. |
 | `answer_probes.py` | Teacher-forced gold-answer NLL, single-component short-answer causal probes, cluster-weighted target-vs-reference rankings and top-k selection. See `docs/protected_pruning.md`. |
 | `compression_frontier.py` | Prompt-only discovery calibration and held-out per-value/non-target/explicit-core quality at fixed independent pruning budgets. |
@@ -38,8 +40,8 @@ Read the named module for a task; avoid opening datasets/results wholesale.
 | `signal_detection.py` | Yes/no sensitivity d' and criterion c (log-linear correction) from counts or 0/1 correctness. |
 | `vision_language.py` | Image+text→text models: loading, chat-formatted single-image prompts, greedy short answers, teacher-forced answer log-probs and closed-set margins. |
 | `token_audit.py` | Tokenizer-only audit of short-answer prompts: exact formatted lengths per group, context fit with reserved generation tokens, answer-boundary merges and multi-character answer tokens. |
-| `short_answers.py` | Strict integer parsing, plain/native prompt formatting, greedy generation with left-padding/context guards. |
-| `linked_tasks.py` | Linked QA metadata on `PromptRecord`, full source/fact/episode split audit, staged inputs and decisions. |
+| `short_answers.py` | Strict integer parsing, integer and fill-in-the-blank plain/native prompt policies, greedy generation with left-padding/context guards. |
+| `linked_tasks.py` | Linked QA metadata on `PromptRecord` (integer or alias-set answers), full source/fact/episode split audit, staged inputs and decisions. |
 | `composition_analysis.py` | Full-cohort A/B/composed/oracle/staged readouts and paired source-group bootstrap; descriptive control contrasts. |
 
 ## Experiment entrypoints (`experiments/`)
@@ -57,7 +59,8 @@ Read the named module for a task; avoid opening datasets/results wholesale.
 | `icml2027/run_protected_composition_screen.py` | Validation screen of plain vs selected vs matched random protection at each Wanda budget; selection provenance checks; `--validate-only`. |
 | `icml2027/audit_composition_tokens.py` | Tokenizer/config-only audit of a composition dataset for a pinned model (static + gold-staged prompts, calibration token pools); `--model-name/--revision/--dataset-path` overrides. |
 | `icml2027/plan_composition_precision.py` | Offline independent-source-group size scenarios, known-range bounds and assumed-SD power approximations; no inference. See `docs/composition_validation_plan.md`. |
-| `icml2027/run_composition_screen.py`, `composition_config.py` | Integer generation/Wanda screen, exact calibration token budgets, staged evaluation, artifacts and frozen test lock; no-model preflight. See `docs/projects/icml2027.md`. |
+| `icml2027/import_socrates.py` | SOCRATES CSV → linked alias-set episodes; component-grouped, type-stratified splits; ambiguity exclusions; audit. See `docs/factual_composition_design.md` §9. |
+| `icml2027/run_composition_screen.py`, `composition_config.py` | Generation screen with `pruner` (Wanda/SparseGPT) and optional `layer_bands` reallocation conditions, exact calibration token budgets, staged evaluation, artifacts and frozen test lock; no-model preflight. See `docs/projects/icml2027.md`. |
 | `iccv2027/binding_scenes.py`, `build_binding_scenes.py`, `run_binding_baseline.py`, `run_binding_screen.py`, `analyse_binding_sdt.py` | Attribute-binding benchmark (constituent/binding/isolated-control probes), dense VLM competence check with margins, and the compression screen (Wanda/magnitude/RTN on language or vision part; validation constituent-vs-binding damage with margin control). Layouts: distinct (v1, v2), shared features (v3); post-hoc d'/criterion reanalysis of a screen. See `docs/projects/iccv2027.md`. |
 | `collect_component_activations.py` | MC target-aware head/MLP-group collection; shared baseline config + collection flags; exclusive artifacts and `--validate-only`. See `docs/component_activations.md`. |
 | `evaluate_component_masks.py` | Held-out MC mask runner from a discovery run; provenance preflight, controls, paired outputs and exclusive artifacts. See `docs/component_causal_evaluation.md`. |

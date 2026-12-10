@@ -27,7 +27,7 @@ from experiments.icml2027.run_composition_screen import preflight
 from llm_pruning.answer_margins import MARGIN_DEFINITION, answer_margins
 from llm_pruning.models import load_model
 from llm_pruning.run_artifacts import RunArtifacts, file_fingerprint
-from llm_pruning.short_answers import short_answer_protocol
+from llm_pruning.short_answers import is_plain_policy, short_answer_protocol
 
 VARIANTS = ("a", "b", "composed", "oracle")
 CANDIDATE_RULE = ("All numbers rendered in the shared context (codes/units, values, filler); "
@@ -91,7 +91,7 @@ def run_margins(config, experiment_name, results_root=REPO_ROOT / "results"):
         run.manifest["prompt_protocol"] = protocol
         run.write_json("manifest.json", run.manifest)
         examples = answer_examples(records, loaded.tokenizer, config.prompt_policy)
-        prefix = " " if config.prompt_policy == "plain_short_v1" else ""
+        prefix = " " if is_plain_policy(config.prompt_policy) else ""
         alternatives = {r.id: [prefix + str(n) for n in candidate_numbers(r)] for r in records}
         margins = answer_margins(loaded, examples, alternatives, add_special_tokens=protocol["add_special_tokens"],
                                  batch_size=config.batch_size)

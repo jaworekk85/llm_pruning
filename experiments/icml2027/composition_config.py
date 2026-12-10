@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from llm_pruning.run_artifacts import file_fingerprint
+from llm_pruning.short_answers import SHORT_POLICIES
 
 
 PRUNERS = {"wanda": "src/llm_pruning/wanda.py", "sparsegpt": "src/llm_pruning/sparsegpt.py"}
@@ -70,7 +71,7 @@ class CompositionConfig:
             raise ValueError("model_name required")
         if self.split not in {"discovery", "validation", "test"} or self.knowledge_scope not in {"context_supplied", "parametric_recall"}:
             raise ValueError("Invalid evaluation split/knowledge_scope")
-        if self.prompt_policy not in {"plain_short_v1", "tokenizer_chat_v1"} or self.dtype not in {"auto", "float32", "float16", "bfloat16"}:
+        if self.prompt_policy not in SHORT_POLICIES or self.dtype not in {"auto", "float32", "float16", "bfloat16"}:
             raise ValueError("Invalid prompt policy/dtype")
         for key in ("local_files_only", "fixture_run"):
             if type(getattr(self, key)) is not bool:
@@ -131,7 +132,7 @@ class CompositionConfig:
         encoded = json.dumps(settings, sort_keys=True, separators=(",", ":"))
         root = Path(__file__).resolve().parents[2]
         paths = ["experiments/icml2027/composition_config.py", "experiments/icml2027/run_composition_screen.py",
-                 "src/llm_pruning/short_answers.py", "src/llm_pruning/linked_tasks.py",
+                 "src/llm_pruning/short_answers.py", "src/llm_pruning/linked_tasks.py", "src/llm_pruning/alias_answers.py",
                  "src/llm_pruning/composition_analysis.py", "src/llm_pruning/wanda.py",
                  "experiments/icml2027/composition_controls.py", "experiments/icml2027/controlled_composition.py"]
         if self.pruner != "wanda":

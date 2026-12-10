@@ -1,9 +1,9 @@
 # Factual composition track — design (stage 0), 29 Nov 2026
 
-Status: design only. No data downloaded, no importer, no model run. This is a
-second application of the same lab tools; the controlled context benchmark
-(`composition_benchmark_design.md`) stays the primary instrument until its dense
-baseline is reviewed. Implementation starts after that baseline (see §8).
+Status (2026-12-10): data downloaded and imported (§9); generic alias-set answers and
+fill-in-the-blank policies exist; no model run yet. This is a second application of the
+same lab tools; the controlled context benchmark (`composition_benchmark_design.md`)
+stays the primary instrument.
 
 ## 1. Question
 
@@ -102,3 +102,29 @@ co-occurrence counts per case; never label the import contamination-free.
 
 Methodological cautions from these sources remain in
 `composition_benchmark_design.md` (shortcut/single-hop risks, Min et al.).
+
+## 9. Import (2026-12-10)
+
+- File: `SOCRATES_v1.csv` at the pinned revision, sha256 `7c24c81b…19c0` (checked by the
+  importer), stored under ignored `results/external/socrates_7c2cf59/`; 7,232 rows, 77
+  columns; fields in §3 confirmed. Bridge types: year 6,975, country 166, organization 58,
+  city 33 rows.
+- Importer `experiments/icml2027/import_socrates.py` → `results/socrates_v1_import_002/`
+  (`_001` failed on cross-split prompt reuse and is kept). Variants as in §3; staged B fills
+  `r2.template` + `` ___`` with the extracted A answer; oracle states the bridge in
+  parentheses after the bridge description (our construction); null-entity prompts are
+  stored on the composed record. Answers: `alias_answers.alias_match` (§4 rules, first
+  nonempty line, whole-word), flag `mentions_intermediate` for composed outputs naming
+  the bridge. Policies `tokenizer_chat_blank_v1` / `plain_blank_v1`.
+- Leakage: most year bridges have an empty Wikidata QID while some rows carry the year as
+  QID, so a QID-only key merged 5,203 rows into one component and still leaked prompts.
+  Components now join facts by QID *and* by value, and identical prompt texts. Result:
+  234 components (largest 285 episodes, 4%), seeded greedy split by bridge type:
+  discovery 2,824 / validation 2,119 / test 2,114 episodes; no prompt crosses splits.
+- Excluded: 173 rows whose second-hop question has a different non-alias gold in another
+  row (e.g. several laureates in one year), 2 rows without a buildable oracle. Remaining
+  limitation: a multi-answer fact that appears with one gold only is still scored against
+  that gold (e.g. 2022 Chemistry: Meldal only), so B/composed accuracy is a lower bound.
+- Non-year bridge types are small (city 11, country 49 validation episodes); per-type
+  claims beyond years need care. Next: dense discovery competence (§6), then choose
+  admissible types and the conditional-composability readout on discovery only.
