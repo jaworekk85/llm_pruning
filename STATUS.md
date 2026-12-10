@@ -16,7 +16,6 @@ Phase 1 done; 7B dense + exploratory Wanda validation screens (below); no test/c
   random/layer-cost-matched controls, plus discovery-only answer-loss probes that select
   components to protect, and a validation protected-composition screen
   (`docs/protected_pruning.md`). None has run on a pretrained model.
-- Lookup→lookup / lookup→add: 128 groups/split, 7680 records/family; items/filler knobs untested.
 
 ## Next task
 
