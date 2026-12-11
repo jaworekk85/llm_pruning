@@ -3,7 +3,7 @@
 Writes every query and its raw JSON response to a fresh directory, then English labels,
 aliases and sitelink counts for every entity seen. ``build_geography_composition.py``
 reads only this snapshot, so the dataset is reproducible from it (Wikidata changes).
-Only truthy (best-rank) statements; sovereign states = instance of Q3624078 without a
+Only truthy (best-rank) statements; cities, mountains and seas use explicit type lists; sovereign states = instance of Q3624078 without a
 dissolution date (P576). No personal data is queried.
 """
 from __future__ import annotations
@@ -26,6 +26,12 @@ ENDPOINT = "https://query.wikidata.org/sparql"
 USER_AGENT = "llm-pruning-research/0.1 (academic research script; geography fact snapshot)"
 STATE = "?country wdt:P31 wd:Q3624078 . FILTER NOT EXISTS { ?country wdt:P576 [] }"
 
+# Explicit types instead of wdt:P279* recursion (recursive city/mountain/sea queries time out).
+CITY_TYPES = "wd:Q515 wd:Q1637706 wd:Q1549591 wd:Q5119 wd:Q200250 wd:Q22865"  # city, million city, big city, capital, metropolis, independent city
+MOUNTAIN_TYPES = "wd:Q8502 wd:Q207326 wd:Q8072 wd:Q169358"  # mountain, summit, volcano, stratovolcano
+SEA_TYPES = "wd:Q165 wd:Q9430 wd:Q1322134 wd:Q39594 wd:Q47053 wd:Q204894"  # sea, ocean, gulf, bay, marginal sea, inland sea
+CITY = f"?item wdt:P1082 ?number ; wikibase:sitelinks ?links ; wdt:P17 ?country ; wdt:P31 ?type . VALUES ?type {{ {CITY_TYPES} }} FILTER(?number >= 300000 && ?links >= 40)"
+
 # name -> SPARQL; every query returns ?item and ?value (entity IRIs) and optional numbers.
 QUERIES = {
     "country_capital": f"SELECT ?item ?value WHERE {{ {STATE} BIND(?country AS ?item) ?item wdt:P36 ?value . }}",
@@ -35,13 +41,9 @@ QUERIES = {
     "country_highest_point": f"SELECT ?item ?value WHERE {{ {STATE} BIND(?country AS ?item) ?item wdt:P610 ?value . }}",
     "country_population": f"SELECT ?item ?number WHERE {{ {STATE} BIND(?country AS ?item) ?item wdt:P1082 ?number . }}",
     "country_water": f"""SELECT DISTINCT ?item ?value WHERE {{ {STATE} BIND(?country AS ?item)
-        ?item wdt:P206 ?value . {{ ?value wdt:P31/wdt:P279* wd:Q165 }} UNION {{ ?value wdt:P31/wdt:P279* wd:Q9430 }} }}""",
-    "city_country": f"""SELECT DISTINCT ?item ?value ?number WHERE {{ {STATE}
-        ?item wdt:P31/wdt:P279* wd:Q515 ; wdt:P17 ?country ; wdt:P1082 ?number ; wikibase:sitelinks ?links .
-        FILTER(?number >= 300000 && ?links >= 40) BIND(?country AS ?value) }}""",
-    "city_water": f"""SELECT DISTINCT ?item ?value WHERE {{ {STATE}
-        ?item wdt:P31/wdt:P279* wd:Q515 ; wdt:P17 ?country ; wdt:P1082 ?number ; wikibase:sitelinks ?links ;
-              wdt:P206 ?value . FILTER(?number >= 300000 && ?links >= 40) }}""",
+        ?item wdt:P206 ?value . ?value wdt:P31 ?type . VALUES ?type {{ {SEA_TYPES} }} }}""",
+    "city_country": f"""SELECT DISTINCT ?item ?value ?number WHERE {{ {CITY} {STATE} BIND(?country AS ?value) }}""",
+    "city_water": f"""SELECT DISTINCT ?item ?value WHERE {{ {CITY} {STATE} ?item wdt:P206 ?value . }}""",
     "capital_water": f"""SELECT DISTINCT ?item ?value WHERE {{ {STATE} ?country wdt:P36 ?item . ?item wdt:P206 ?value . }}""",
     "lake_country": f"""SELECT DISTINCT ?item ?value WHERE {{ {STATE}
         ?item wdt:P31/wdt:P279* wd:Q23397 ; wdt:P17 ?country ; wikibase:sitelinks ?links .
@@ -52,9 +54,9 @@ QUERIES = {
     "river_mouth": """SELECT DISTINCT ?item ?value WHERE {
         ?item wdt:P31/wdt:P279* wd:Q4022 ; wdt:P403 ?value ; wikibase:sitelinks ?links . FILTER(?links >= 40) }""",
     "mountain_range": f"""SELECT DISTINCT ?item ?value WHERE {{ {STATE} ?country wdt:P610 ?item . ?item wdt:P4552 ?value . }}""",
-    "mountain_country": f"""SELECT DISTINCT ?item ?value WHERE {{ {STATE}
-        ?item wdt:P31/wdt:P279* wd:Q8502 ; wdt:P17 ?country ; wikibase:sitelinks ?links .
-        FILTER(?links >= 40) BIND(?country AS ?value) }}""",
+    "mountain_country": f"""SELECT DISTINCT ?item ?value WHERE {{
+        ?item wdt:P31 ?type ; wdt:P17 ?country ; wikibase:sitelinks ?links . VALUES ?type {{ {MOUNTAIN_TYPES} }}
+        FILTER(?links >= 40) {STATE} BIND(?country AS ?value) }}""",
 }
 
 LABELS = """SELECT ?item ?label ?alias ?links WHERE {{ VALUES ?item {{ {values} }}

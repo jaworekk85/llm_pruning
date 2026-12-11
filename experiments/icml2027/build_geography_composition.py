@@ -67,7 +67,7 @@ NAMED_PREFIX = {"coast": "the "}
 COMPOSITIONS = {
     **{f"city_country_{r}": ("country_of", "city", r) for r in ("capital", "currency", "continent", "language")},
     **{f"lake_country_{r}": ("country_of", "lake", r) for r in ("capital", "currency", "continent", "language")},
-    **{f"mountain_country_{r}": ("country_of", "mountain", r) for r in ("capital", "currency", "continent")},
+    **{f"mountain_country_{r}": ("country_of", "mountain", r) for r in ("capital", "currency", "continent", "language")},
     **{f"populous_country_{r}": ("most_populous", "continent", r) for r in ("capital", "currency", "language")},
     "capital_water": ("capital", "country", "water"),
     "largest_city_water": ("largest_city", "country", "water"),
