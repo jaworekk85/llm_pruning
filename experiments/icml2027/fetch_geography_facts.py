@@ -46,6 +46,11 @@ QUERIES = {
     "city_water": f"SELECT DISTINCT ?item ?value WHERE {{ {CITY} ?item wdt:P206 ?value . }}",
     "capital_water": f"""SELECT DISTINCT ?item ?value WHERE {{ ?country wdt:P31 wd:Q3624078 .
         FILTER NOT EXISTS {{ ?country wdt:P576 [] }} ?country wdt:P36 ?item . ?item wdt:P206 ?value . }}""",
+    "country_borders": f"SELECT ?item ?value WHERE {{ {STATE} ?item wdt:P47 ?value . }}",
+    "island_country": """SELECT DISTINCT ?item ?value WHERE {
+        ?item wdt:P31 wd:Q23442 ; wdt:P17 ?value ; wikibase:sitelinks ?links . FILTER(?links >= 40) }""",
+    "river_country": """SELECT DISTINCT ?item ?value WHERE {
+        ?item wdt:P31 wd:Q4022 ; wdt:P17 ?value ; wikibase:sitelinks ?links . FILTER(?links >= 40) }""",
     "lake_country": """SELECT DISTINCT ?item ?value WHERE {
         ?item wdt:P31/wdt:P279* wd:Q23397 ; wdt:P17 ?value ; wikibase:sitelinks ?links . FILTER(?links >= 30) }""",
     "river_mouth": """SELECT DISTINCT ?item ?value WHERE {

@@ -16,11 +16,14 @@ PAIRS = {
     "country_language": [("Q1", "Q7"), ("Q11", "Q14"), ("Q19", "Q14")],
     "country_highest_point": [("Q1", "Q8")], "mountain_range": [("Q8", "Q9")],
     "country_water": [("Q11", "Q10"), ("Q16", "Q10")],
-    "city_country": [("Q2", "Q1"), ("Q15", "Q1"), ("Q12", "Q11")], "city_water": [], "capital_water": [("Q2", "Q3")],
+    "city_country": [("Q2", "Q1"), ("Q15", "Q1"), ("Q12", "Q11"), *((f"Q{q}", "Q1") for q in range(30, 35))], "city_water": [], "capital_water": [("Q2", "Q3")],
     "lake_country": [("Q4", "Q1")], "river_country": [("Q3", "Q1"), ("Q3", "Q11")], "river_mouth": [("Q3", "Q10")],
-    "mountain_country": [],
+    "mountain_country": [], "island_country": [],
+    "country_borders": [("Q1", "Q11"), ("Q11", "Q1"), ("Q11", "Q16"), ("Q11", "Q19"), ("Q11", "Q99")],
 }
-POPULATION = {"Q1": 9.6e6, "Q11": 19e6, "Q16": 6.4e6, "Q19": 2.5e6, "Q2": 1.7e6, "Q15": 2e5, "Q12": 1.7e6}
+LABELS.update({f"Q{q}": f"Town{q}" for q in range(30, 35)})
+POPULATION = {f"Q{q}": 4e5 for q in range(30, 35)}
+POPULATION.update({"Q1": 9.6e6, "Q11": 19e6, "Q16": 6.4e6, "Q19": 2.5e6, "Q2": 1.7e6, "Q15": 2e5, "Q12": 1.7e6})
 
 
 def write_snapshot(directory):
@@ -37,8 +40,8 @@ def write_snapshot(directory):
         dump(name, rows)
     dump("country_population", [{"item": {"type": "uri", "value": E + q}, "number": {"value": str(v)}}
                                 for q, v in POPULATION.items() if q in ("Q1", "Q11", "Q16", "Q19")])
-    labels = [{"item": {"type": "uri", "value": E + q}, "label": {"value": v}, "links": {"value": "100"}}
-              for q, v in LABELS.items()]
+    labels = [{"item": {"type": "uri", "value": E + q}, "label": {"value": v},
+               "links": {"value": str(200 - int(q[1:]))}} for q, v in LABELS.items()]
     labels.append({"item": {"type": "uri", "value": E + "Q6"}, "alias": {"value": "Hungarian forint"}})
     dump("labels", labels)
     (directory / "manifest.json").write_text(json.dumps({"status": "complete", "file_sha256": {}}))
@@ -64,8 +67,16 @@ def test_geography_builder_compositions_multi_answers_and_exclusions(tmp_path):
         "On which river or body of water does Budapest lie?")
     # Budapest is Hungary's capital: city_country_capital for Budapest is excluded; Debrecen is kept.
     assert "geo.city_country_capital.Q2" not in by_id and "geo.city_country_capital.Q15" in by_id
-    # Most populous country in Europe: Romania (19e6) beats Hungary (9.6e6) by > 1.3x.
-    assert by_id["geo.populous_country_capital.Q5"]["a"].target == "Romania"
+    assert by_id["geo.city_country_borders.Q12"]["b"].prompt == "Name a country that shares a land border with Romania."
+    assert set(by_id["geo.city_country_borders.Q12"]["b"].metadata["gold_aliases"]) == {"Hungary", "Bulgaria", "Moldova"}
+    assert not any(k.startswith("geo.populous") or "continent" in k for k in by_id)
+    hungarian = sorted(k for k in by_id if k.startswith("geo.city_country_currency.") and
+                       by_id[k]["a"].target == "Hungary")
+    assert hungarian == ["geo.city_country_currency.Q15", "geo.city_country_currency.Q2",
+                         "geo.city_country_currency.Q30", "geo.city_country_currency.Q31"]  # cap 4, most linked
+    assert audit["excluded"]["cap_per_bridge"] >= 3
+    assert "geo.river_country_capital.Q3" not in by_id  # river in two countries: ambiguous first hop
+    assert {e["a"].metadata["popularity_bin"] for e in episodes.values()} <= {"low", "mid", "high"}
     assert audit["excluded"]["answer_named_in_head"] >= 1
     path = build_dataset(tmp_path / "snap", tmp_path / "data", seed=1)
     assert path.exists() and json.loads((tmp_path / "data" / "manifest.json").read_text())["status"] == "complete"

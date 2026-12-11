@@ -1,22 +1,27 @@
-"""Build a closed-book two-hop geography benchmark from a Wikidata snapshot; no model.
+"""Build a closed-book two-hop geography benchmark (v2) from a Wikidata snapshot; no model.
 
 Input: a ``fetch_geography_facts.py`` directory (raw SPARQL JSON, CC0). Relations
-(head -> values): country capital / continent / currency / official language / highest
-point / largest city (most populous city in the snapshot, kept only when it exceeds the
-runner-up by ``LARGEST_MARGIN``), city / lake / mountain -> country, river -> mouth,
-city -> river or body of water (P206), mountain -> range, sea or ocean -> coastal
-countries, continent -> most populous country (same margin rule).
+(head -> values): country capital / currency / official language / land neighbours /
+highest point / largest city (most populous city in the snapshot, kept only when it
+exceeds the runner-up by ``LARGEST_MARGIN``); city / lake / mountain / island / river ->
+country; river -> mouth; city -> river or body of water (P206); mountain -> range; sea or
+ocean -> coastal countries. "Country" values are sovereign states only.
 
 Episodes compose a single-valued first hop (head -> bridge) with a second hop on the
 bridge, e.g. "What is the capital of the country where Lake Balaton is located?".
-Final hops may have several answers (official languages, coastal countries, rivers):
-any listed answer counts (alias-set union). A = first-hop question, B = second-hop
-question on the gold bridge (also the staged template), composed = second hop on the
-bridge description, oracle = a bridge statement followed by the composed question.
+Final hops may have several answers (languages, neighbours, coasts, rivers): any listed
+answer counts (alias-set union). A = first-hop question, B = second-hop question on the
+gold bridge (also the staged template), composed = second hop on the bridge
+description, oracle = a bridge statement followed by the composed question.
+
+v2 (2026-12-11) versus v1: continent questions dropped (six answers, guessable);
+neighbours, islands and single-country rivers added; at most ``MAX_HEADS_PER_BRIDGE``
+heads per composition and bridge (most-linked first) so a few countries do not dominate;
+head popularity tertiles (sitelinks) as a difficulty label. v1 is in Git history (1fc0662).
 Splits: connected components of shared facts and prompts, stratified by composition.
 Exclusions (audit.json): multi-valued first hops, unlabelled or unscorable answers,
-bridges named inside the head (e.g. Luxembourg City), and a city that is the bridge's
-capital or largest city when the second hop asks for it.
+bridges or answers named inside the head (e.g. Luxembourg City), a city that is the
+requested capital/largest city, and heads over the per-bridge cap.
 """
 from __future__ import annotations
 
@@ -37,9 +42,11 @@ from llm_pruning.linked_tasks import validate_linked_records
 from llm_pruning.prompt_records import PromptRecord
 from llm_pruning.run_artifacts import RunArtifacts, file_fingerprint
 
-BENCHMARK_ID = "geography_two_hop_v1"
+BENCHMARK_ID = "geography_two_hop_v2"
 LARGEST_MARGIN = 1.3
 MIN_ALIAS_CHARS = 2
+MAX_HEADS_PER_BRIDGE = 4  # per composition and bridge entity: most-linked heads first (balance)
+POPULARITY_BINS = ("low", "mid", "high")  # head sitelink tertiles over kept episodes
 
 # relation -> (question on {x}, bridge description of {x}, statement "{x} ... {y}.")
 RELATIONS = {
@@ -56,6 +63,7 @@ RELATIONS = {
     "water": ("On which river or body of water does {x} lie?", None, None),
     "range": ("In which mountain range is {x}?", None, None),
     "coast": ("Name a country with a coastline on {x}.", None, None),
+    "borders": ("Name a country that shares a land border with {x}.", None, None),
     "most_populous": ("What is the most populous country in {x}?", "the most populous country in {x}",
                       "The most populous country in {x} is {y}."),
 }
@@ -63,12 +71,12 @@ RELATIONS = {
 # Article placed before a *named* bridge in second-hop questions (descriptions carry their own).
 NAMED_PREFIX = {"coast": "the "}
 
-# composition -> (first relation, head kind, second relation)
+# composition -> (first relation, head kind, second relation). Continent questions were
+# dropped in v2 (six answers: guessable); so was continent -> most populous (6 heads).
+COUNTRY_FACTS = ("capital", "currency", "language", "borders", "largest_city")
 COMPOSITIONS = {
-    **{f"city_country_{r}": ("country_of", "city", r) for r in ("capital", "currency", "continent", "language")},
-    **{f"lake_country_{r}": ("country_of", "lake", r) for r in ("capital", "currency", "continent", "language")},
-    **{f"mountain_country_{r}": ("country_of", "mountain", r) for r in ("capital", "currency", "continent", "language")},
-    **{f"populous_country_{r}": ("most_populous", "continent", r) for r in ("capital", "currency", "language")},
+    **{f"{kind}_country_{r}": ("country_of", kind, r)
+       for kind in ("city", "lake", "mountain", "island", "river") for r in COUNTRY_FACTS},
     "capital_water": ("capital", "country", "water"),
     "largest_city_water": ("largest_city", "country", "water"),
     "highest_point_range": ("highest_point", "country", "range"),
@@ -110,8 +118,8 @@ def load_snapshot(directory):
                 population[item] = max(population.get(item, 0), float(row["number"]["value"]))
     return {"pairs": {name: pairs(name) for name in (
                 "country_capital", "country_continent", "country_currency", "country_language",
-                "country_highest_point", "country_water", "city_country", "city_water", "capital_water",
-                "lake_country", "river_mouth", "mountain_range", "mountain_country")},
+                "country_highest_point", "country_water", "country_borders", "city_country", "city_water",
+                "capital_water", "lake_country", "island_country", "river_country", "river_mouth", "mountain_range", "mountain_country")},
             "labels": labels, "aliases": aliases, "links": links, "population": population}
 
 
@@ -129,7 +137,8 @@ def relations(snapshot):
     p, population = snapshot["pairs"], snapshot["population"]
     countries = set(p["country_capital"]) | set(p["country_continent"]) | set(p["country_currency"])
     # Fetched P17 values may be historical or non-sovereign entities: keep sovereign states only.
-    for name in ("city_country", "lake_country", "mountain_country"):
+    for name in ("city_country", "lake_country", "mountain_country", "island_country", "river_country",
+                 "country_borders"):
         p[name] = {head: [v for v in values if v in countries] for head, values in p[name].items()}
         p[name] = {head: values for head, values in p[name].items() if values}
     cities_by_country = defaultdict(list)
@@ -154,7 +163,9 @@ def relations(snapshot):
         "capital": {"country": p["country_capital"]}, "continent": {"country": p["country_continent"]},
         "currency": {"country": p["country_currency"]}, "language": {"country": p["country_language"]},
         "highest_point": {"country": p["country_highest_point"]}, "largest_city": {"country": largest},
-        "country_of": {"city": p["city_country"], "lake": p["lake_country"], "mountain": p["mountain_country"]},
+        "country_of": {"city": p["city_country"], "lake": p["lake_country"], "mountain": p["mountain_country"],
+                       "island": p["island_country"], "river": p["river_country"]},
+        "borders": {"country": {c: v for c, v in p["country_borders"].items() if c in countries}},
         "mouth": {"river": p["river_mouth"]}, "water": {"city": dict(water)}, "range": {"mountain": p["mountain_range"]},
         "coast": {"water": dict(coast)}, "most_populous": {"continent": populous},
     }
@@ -203,8 +214,23 @@ def candidates(snapshot):
                 continue
             out.append({"composition": composition, "first": first, "second": second, "head": head,
                         "bridge": bridge, "finals": finals, "head_name": head_names[0],
-                        "bridge_names": bridge_names, "final_names": final_names})
-    return out, excluded
+                        "bridge_names": bridge_names, "final_names": final_names,
+                        "links": snapshot["links"].get(head, 0)})
+    # Balance: at most MAX_HEADS_PER_BRIDGE heads per (composition, bridge), most linked first.
+    by_key = defaultdict(list)
+    for item in out:
+        by_key[(item["composition"], item["bridge"])].append(item)
+    kept = []
+    for key in sorted(by_key):
+        ranked = sorted(by_key[key], key=lambda item: (-item["links"], int(item["head"][1:])))
+        kept.extend(ranked[:MAX_HEADS_PER_BRIDGE])
+        excluded["cap_per_bridge"] += max(0, len(ranked) - MAX_HEADS_PER_BRIDGE)
+    links = sorted(item["links"] for item in kept)
+    cuts = [links[len(links) // 3], links[2 * len(links) // 3]] if links else [0, 0]
+    for item in kept:
+        item["popularity_bin"] = POPULARITY_BINS[(item["links"] >= cuts[0]) + (item["links"] >= cuts[1])]
+    kept.sort(key=lambda item: (list(COMPOSITIONS).index(item["composition"]), int(item["head"][1:])))
+    return kept, excluded
 
 
 def build_records(snapshot, *, seed=2027, fractions=None):
@@ -237,7 +263,7 @@ def build_records(snapshot, *, seed=2027, fractions=None):
                   "template_id": item["composition"], "bridge_type": item["composition"],
                   "wikidata": {"head": item["head"], "bridge": item["bridge"], "finals": item["finals"]},
                   "final_answer_count": len(item["finals"]),
-                  "head_sitelinks": snapshot["links"].get(item["head"])}
+                  "head_sitelinks": item["links"], "popularity_bin": item["popularity_bin"]}
         variants = {"a": (p["a"], item["bridge_names"][0], item["bridge_names"]),
                     **{v: (p[v], item["final_names"][0], item["final_names"]) for v in ("b", "composed", "oracle")}}
         for variant, (prompt, target, gold) in variants.items():
@@ -256,6 +282,8 @@ def build_records(snapshot, *, seed=2027, fractions=None):
              "episodes_per_split": dict(Counter(r.split for r in reference)),
              "episodes_per_composition": dict(Counter(r.metadata["template_id"] for r in reference)),
              "multi_answer_episodes": sum(r.metadata["final_answer_count"] > 1 for r in reference),
+             "episodes_per_popularity_bin": dict(Counter(r.metadata["popularity_bin"] for r in reference)),
+             "max_heads_per_bridge": MAX_HEADS_PER_BRIDGE,
              "largest_margin": LARGEST_MARGIN, "min_alias_chars": MIN_ALIAS_CHARS}
     return records, audit
 
