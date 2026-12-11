@@ -67,14 +67,14 @@ def load_decisions(screen_dir):
                 continue
             correct = 1 if row["correct"] == "True" else 0
             key = (row["episode_id"], row["variant"])
-            if float(row["retained_fraction"]) == 1.0:
+            if float(row["retained_fraction"]) == 1.0 and not row.get("bits"):
                 dense = dense or row["condition"]
                 if row["condition"] == dense:
                     conditions.setdefault("__dense__", {})[key] = correct
             else:
                 conditions.setdefault(row["condition"], {})[key] = correct
     if "__dense__" not in conditions:
-        raise ValueError("Screen has no dense (retained_fraction=1.0) condition")
+        raise ValueError("Screen has no dense (retained_fraction=1.0, unquantized) condition")
     return conditions.pop("__dense__"), conditions
 
 

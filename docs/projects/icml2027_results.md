@@ -134,6 +134,9 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
   11/23/37 (block 128, damping .01, escalated x10 on failed factorization and reported).
   Margin analysis with the earlier Wanda bin edges after each. Then (queue h) SOCRATES dense
   competence on discovery (`socrates_qwen7b_discovery`, fill-in-the-blank chat policy).
+  Queue k (2026-12-11, `queue_2026-12-11k.sh`): quantization screens (screen `quantizer`): RTN,
+  AWQ-style and RTN-matched noise at 4/3/2 bits, group 128, composed calibration (AWQ/noise seeds
+  11/23/37), both families + margins. AWQ smoke: 107 s, peak 16.6 GiB, output error .75x RTN.
   Queue j (after h): SparseGPT keep .3/.2 (composed + mixed, 3 seeds), both families + margins.
   SparseGPT GPU smoke (2 groups): ~5 min pruning per condition, peak 20 GiB; 1 of 196
   projections needed damping .1.

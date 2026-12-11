@@ -208,3 +208,26 @@ def test_sparsegpt_layer_band_screen_conditions_and_restoration(tmp_path, tiny_l
         replace(config, pruner='magnitude')
     with pytest.raises(ValueError, match='layer_bands'):
         replace(config, layer_bands={'width': 1})
+
+
+@pytest.mark.parametrize("quantizer", ["rtn", "awq", "noise"])
+def test_quantized_screen_conditions_restoration_and_margin_reader(tmp_path, tiny_loaded, quantizer):
+    from experiments.icml2027.analyze_composition_margins import load_decisions
+    config = replace(dataset_config(tmp_path), experiment_name=f'q_{quantizer}', retained_fractions=(1.,),
+                     calibration_modes=('composed',), quantizer=quantizer, bits=(4, 2), quant_group_size=8)
+    original = {name: p.clone() for name, p in tiny_loaded.model.named_parameters()}
+    with patch('experiments.icml2027.run_composition_screen.load_model', return_value=tiny_loaded):
+        output = run_screen(config, tmp_path / 'results')
+    metrics = json.loads((output / 'metrics.json').read_text())
+    assert [m['bits'] for m in metrics] == [None, 4, 2]
+    assert [m['condition'] for m in metrics][1:] == [f'composed_seed7_{quantizer}4bit', f'composed_seed7_{quantizer}2bit']
+    assert all(m['cpu_restoration_backup_bytes'] > 0 for m in metrics[1:])
+    report = json.loads((output / f'pruning_composed_seed7_{quantizer}2bit.json').read_text())
+    assert report.get('bits', report.get('matched_bits')) == 2
+    assert all(torch.equal(p, original[name]) for name, p in tiny_loaded.model.named_parameters())
+    dense, conditions = load_decisions(output)
+    assert dense and set(conditions) == {f'composed_seed7_{quantizer}4bit', f'composed_seed7_{quantizer}2bit'}
+    with pytest.raises(ValueError, match='Quantization'):
+        replace(config, retained_fractions=(1., .5))
+    with pytest.raises(ValueError, match='bits'):
+        replace(config, bits=(1,))

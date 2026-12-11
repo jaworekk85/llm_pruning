@@ -8,6 +8,7 @@ import json
 import random
 import sys
 import time
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 
@@ -29,7 +30,38 @@ from llm_pruning.short_answers import encode_short_prompts, generate_short_answe
 from llm_pruning.sparsegpt import SparseGPTPruning
 from llm_pruning.wanda import WandaPruning, band_sparsities, model_cost, projection_layer_sizes, projection_layers
 
+from llm_pruning.weight_compression import ActivationAwareQuantization, MatchedNoise, RoundToNearest
+
 PRUNER_CLASSES = {"wanda": WandaPruning, "sparsegpt": SparseGPTPruning}
+QUANTIZER_CLASSES = {"rtn": RoundToNearest, "awq": ActivationAwareQuantization, "noise": MatchedNoise}
+
+
+def compression_levels(config, model):
+    """[(retained_fraction, condition suffix, layer profile, sparsity or None, bits or None)], dense first."""
+    if config.quantizer is not None:
+        return [(1., "_retained1", "uniform", None, None)] + [
+            (1., f"_{config.quantizer}{bits}bit", "uniform", None, bits) for bits in config.bits]
+    return [(budget, f"_retained{budget:.17g}{suffix}", suffix.removeprefix("_") or "uniform", sparsity, None)
+            for budget in sorted(config.retained_fractions, reverse=True)
+            for suffix, sparsity in layer_profiles(config, model, budget)]
+
+
+@contextmanager
+def apply_compression(config, model, batches, sparsity, bits, seed):
+    """Apply the configured compression; yields (context, report); weights restored on exit."""
+    if bits is None:
+        with PRUNER_CLASSES[config.pruner](model) as context:
+            yield context, context.apply(batches, sparsity)
+        return
+    size = config.quant_group_size
+    with QUANTIZER_CLASSES[config.quantizer](model) as context:
+        if config.quantizer == "rtn":
+            report = context.apply(bits, group_size=size)
+        elif config.quantizer == "noise":
+            report = context.apply(bits, group_size=size, seed=seed)
+        else:
+            report = context.apply(batches, bits, group_size=size, seed=seed)
+        yield context, report
 
 
 def preflight(config):
@@ -163,7 +195,9 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
     if not config.fixture_run and config.revision is None:
         raise ValueError("Pin an immutable model revision before a pretrained research run")
     with RunArtifacts(output_dir, REPO_ROOT, config.to_dict(), run_kind="composition_screen",
-                      dataset=file_fingerprint(config.dataset_path), pruner=PRUNER_CLASSES[config.pruner].method,
+                      dataset=file_fingerprint(config.dataset_path),
+                      pruner=(QUANTIZER_CLASSES[config.quantizer].method if config.quantizer
+                              else PRUNER_CLASSES[config.pruner].method),
                       calibration_dataset=(file_fingerprint(config.calibration_dataset_path)
                                            if config.calibration_dataset_path else None),
                       model={"identifier": config.model_name, "requested_revision": config.revision},
@@ -187,7 +221,7 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
                        for mode in config.calibration_modes for seed in config.calibration_seeds}
         dense_cost = model_cost(loaded.model)
         # Refuse infeasible band profiles before any evaluation.
-        profiles = {budget: layer_profiles(config, loaded.model, budget) for budget in config.retained_fractions}
+        levels = compression_levels(config, loaded.model)
         _sync(loaded)
         started = time.perf_counter()
         baseline = evaluate_episodes(loaded, episodes, config)
@@ -195,7 +229,7 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
         baseline_seconds = time.perf_counter() - started
         summaries = []
         with (output_dir / "decisions.csv").open("x", encoding="utf-8", newline="") as handle:
-            fields = ["condition", "calibration_mode", "calibration_seed", "retained_fraction", "layer_profile",
+            fields = ["condition", "calibration_mode", "calibration_seed", "retained_fraction", "layer_profile", "bits",
                       *baseline[0].keys()]
             writer = csv.DictWriter(handle, fieldnames=fields)
             writer.writeheader()
@@ -203,27 +237,24 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
                 for seed in config.calibration_seeds:
                     batches, ledger = calibration[(mode, seed)]
                     run.write_json(f"calibration_{mode}_{seed}.json", ledger)
-                    for budget, (suffix, sparsity) in [(b, p) for b in sorted(config.retained_fractions, reverse=True)
-                                                        for p in profiles[b]]:
-                        condition = f"{mode}_seed{seed}_retained{budget:.17g}{suffix}"
-                        profile = suffix.removeprefix("_") or "uniform"
+                    for budget, suffix, profile, sparsity, bits in levels:
+                        condition = f"{mode}_seed{seed}{suffix}"
                         pruning_seconds = 0.
                         backup_bytes = 0
                         peak = None
-                        if budget == 1:
+                        if budget == 1 and bits is None:
                             current, cost, seconds = baseline, dense_cost, baseline_seconds
                             report = {"method": "none", "requested_sparsity": 0}
                         else:
                             if loaded.device.type == "cuda":
                                 torch.cuda.reset_peak_memory_stats(loaded.device)
-                            with PRUNER_CLASSES[config.pruner](loaded.model) as pruning:
-                                _sync(loaded)
-                                started = time.perf_counter()
-                                report = pruning.apply(batches, sparsity)
+                            _sync(loaded)
+                            started = time.perf_counter()
+                            with apply_compression(config, loaded.model, batches, sparsity, bits, seed) as (context, report):
                                 _sync(loaded)
                                 pruning_seconds = time.perf_counter() - started
-                                cost = model_cost(loaded.model, pruning.groups)
-                                backup_bytes = sum(t.numel() * t.element_size() for _, t in pruning.backups)
+                                cost = model_cost(loaded.model, context.groups)
+                                backup_bytes = sum(t.numel() * t.element_size() for _, t in context.backups)
                                 started = time.perf_counter()
                                 current = evaluate_episodes(loaded, episodes, config)
                                 _sync(loaded)
@@ -236,7 +267,8 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
                         summary["behavioral_controls"] = control_summary(baseline, current, seed=config.seed,
                             bootstrap_samples=config.bootstrap_samples, confidence=config.confidence)
                         summary.update(condition=condition, calibration_mode=mode, calibration_seed=seed,
-                            retained_fraction=budget, layer_profile=profile, pruner=config.pruner,
+                            retained_fraction=budget, layer_profile=profile, bits=bits,
+                            pruner=config.quantizer or config.pruner,
                             calibration_tokens=config.calibration_token_budget,
                             cost=cost, pruning_seconds=pruning_seconds, evaluation_seconds=seconds,
                             peak_cuda_allocated_bytes=peak, cpu_restoration_backup_bytes=backup_bytes,
@@ -251,13 +283,14 @@ def run_screen(config, results_root=REPO_ROOT / "results"):
                         run.write_json(f"pruning_{condition}.json", report)
                         writer.writerows({"condition": condition, "calibration_mode": mode,
                             "calibration_seed": seed, "retained_fraction": budget, "layer_profile": profile,
-                            **row} for row in current)
+                            "bits": "" if bits is None else bits, **row} for row in current)
         run.write_json("metrics.json", summaries)
         run.write_json("protocol_candidate.json", config.protocol())
         run.complete(["# Composition pruning screen", "", "Status: complete.",
                       f"Split: {config.split}; episodes: {len(episodes)}; knowledge: {config.knowledge_scope}",
                       f"Conditions: {len(summaries)}; baseline computed once; fixture_run={config.fixture_run}",
-                      f"Pruner: {config.pruner}; layer bands: {config.layer_bands or 'none (uniform)'}",
+                      f"Compression: {config.quantizer or config.pruner}"
+                      + (f" bits {list(config.bits)}" if config.quantizer else f"; layer bands: {config.layer_bands or 'none'}"),
                       "Read metrics.json for A/B/composed/oracle/staged accuracy, malformed rates and paired intervals.",
                       "Primary metrics use reference cases; paired behavioral probes are reported separately.",
                       "Source-group bootstrap is exploratory/pointwise; no power, mechanism or novelty guarantee.",

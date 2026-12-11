@@ -13,6 +13,7 @@ from llm_pruning.short_answers import SHORT_POLICIES
 
 
 PRUNERS = {"wanda": "src/llm_pruning/wanda.py", "sparsegpt": "src/llm_pruning/sparsegpt.py"}
+QUANTIZERS = ("rtn", "awq", "noise")
 
 
 @dataclass(frozen=True)
@@ -52,8 +53,26 @@ class CompositionConfig:
     # "band_retained"}. Adds one condition per band start (0, stride, ...) where that band
     # keeps band_retained and the other layers share the rest; uniform stays included.
     layer_bands: dict | None = None
+    # Optional weight quantization instead of pruning: rtn | awq (calibrated) | noise (Gaussian
+    # error matched to RTN per block; seed = calibration seed). One condition per bit width;
+    # retained_fractions must then be [1.0] (dense only).
+    quantizer: str | None = None
+    bits: tuple = ()
+    quant_group_size: int = 128
 
     def __post_init__(self):
+        if self.quantizer is not None:
+            if self.quantizer not in QUANTIZERS:
+                raise ValueError(f"quantizer must be one of {sorted(QUANTIZERS)}")
+            if (not isinstance(self.bits, (list, tuple)) or not self.bits or len(set(self.bits)) != len(self.bits)
+                    or any(type(b) is not int or not 2 <= b <= 8 for b in self.bits)):
+                raise ValueError("bits must be unique integers in 2..8")
+            if tuple(self.retained_fractions) != (1.,) or self.layer_bands is not None or self.pruner != "wanda":
+                raise ValueError("Quantization screens use retained_fractions [1.0], no layer_bands, default pruner")
+        elif self.bits:
+            raise ValueError("bits need a quantizer")
+        if type(self.quant_group_size) is not int or self.quant_group_size < 1:
+            raise ValueError("quant_group_size must be a positive integer")
         if self.pruner not in PRUNERS:
             raise ValueError(f"pruner must be one of {sorted(PRUNERS)}")
         if self.layer_bands is not None:
@@ -118,7 +137,7 @@ class CompositionConfig:
 
     def to_dict(self):
         data = asdict(self)
-        for key in ("retained_fractions", "calibration_modes", "calibration_seeds"):
+        for key in ("retained_fractions", "calibration_modes", "calibration_seeds", "bits"):
             data[key] = list(data[key])
         data["dataset_path"] = str(self.dataset_path)
         data["test_protocol_path"] = str(self.test_protocol_path) if self.test_protocol_path else None
@@ -137,6 +156,8 @@ class CompositionConfig:
                  "experiments/icml2027/composition_controls.py", "experiments/icml2027/controlled_composition.py"]
         if self.pruner != "wanda":
             paths.append(PRUNERS[self.pruner])
+        if self.quantizer is not None:
+            paths.append("src/llm_pruning/weight_compression.py")
         implementation = {name: file_fingerprint(root / name)["sha256"] for name in paths}
         return {"schema_version": 1, "chosen_on_split": "validation", "implementation_sha256": implementation,
                 "dataset_sha256": file_fingerprint(self.dataset_path)["sha256"],
