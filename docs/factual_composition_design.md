@@ -128,3 +128,10 @@ Methodological cautions from these sources remain in
 - Non-year bridge types are small (city 11, country 49 validation episodes); per-type
   claims beyond years need care. Next: dense discovery competence (§6), then choose
   admissible types and the conditional-composability readout on discovery only.
+
+## 10. Dense 7B competence (2026-12-11)
+
+Qwen2.5-7B-Instruct, `tokenizer_chat_blank_v1`, discovery (2,824 episodes): A .055, B .136,
+composed .014; both hops known in 17 episodes. Outputs are well-formed short answers, so this
+is missing knowledge, not scoring. The track is not feasible at 7B; options: a much larger
+model (PLGrid), or a different source of facts popular enough for mid-size models.

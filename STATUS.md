@@ -29,11 +29,11 @@ Localization (keep .4): no single layer repairs composed; layers 11, 18 help; lo
 final overtakes intermediate at layers 22-24 dense, often not after pruning.
 Scaling: 3B lookup keep .5 composed .31-.40 vs staged .85-.95 (+.44-.52 beyond margin);
 1.5B and add-3B at floor. Protected screen (16 discovery components, kv-ignore): no mitigation
-(composed = plain Wanda, both families). Running (queue g, ~10 h): layer-band sweep at keep .4
-and SparseGPT grid, both families; then (queue h) SOCRATES dense discovery competence.
+(composed = plain Wanda, both families); layer-band reallocation hurts. SparseGPT: lookup effect
+only at keep .2 (+.24-.39 beyond margin); lookup_add breaks B first. SOCRATES: 7B knows ~0.6%.
 Planned: Llama-3.1-8B (needs HF token), quantization screen adapter; test last.
 
-SOCRATES: imported (7,057 episodes, fact-component splits), `docs/factual_composition_design.md` §9.
+SOCRATES: imported, infeasible at 7B (`docs/factual_composition_design.md` §9-10).
 ICCV side (Qwen2-VL-2B, exploratory): quantization (RTN/AWQ 3-bit) hurts binding, not controls, on
 synthetic and real images; pruning only on synthetic; matched noise not. `docs/projects/iccv2027.md`.
 Limits: exploratory uncertainty/point flags; context use ≠ factual storage;

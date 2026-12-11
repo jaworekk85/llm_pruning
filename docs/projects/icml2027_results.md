@@ -55,6 +55,10 @@ modes {composed, mixed} x seeds {11, 23, 37}; 4096 discovery tokens per calibrat
 
 | `lookup_server_bands_r04_128_001` (+ margin analysis `_001`, run by hand) | `composition_lookup_server_bands_128` | 09289f8 | keep .4, composed calib, 3 seeds; mean composed: uniform .763; 4-layer band kept at .7 (others .65): 0-3 .32, 4-7 .59, 8-11 .72, 12-15 .55, 16-19 .53, 20-23 .50, 24-27 .34; staged ≥ .94 everywhere |
 | `lookup_server_sparsegpt_128_001` (+ margin analysis `_001`, run by hand) | `composition_lookup_server_sparsegpt_128` | 09289f8 | SparseGPT keep .5/.4, composed + mixed, 3 seeds: composed .94–.97 vs staged .98–.99 (dense .96); margin-matched extra damage −.03 to +.04, all CIs cover 0 |
+| `add_directb_server_bands_r04_128_001` (+ analysis `_002`) | `composition_add_directb_server_bands_128` | 09289f8 | keep .4: uniform composed .22 / B .69; every band profile lowers B and composed (B .12–.65, composed .00–.14) |
+| `add_directb_server_sparsegpt_128_001` (+ analysis `_002`) | `composition_add_directb_server_sparsegpt_128` | 09289f8 | SparseGPT keep .5/.4: composed .89–.92 vs staged .92–.97 (dense .93); matched −.12 to 0 |
+| `{lookup,add_directb}_server_sparsegpt_harsh_128_001` (+ analysis `_001`) | `*_server_sparsegpt_harsh_128` | d4b5d6c | lookup keep .3: composed .91–.96 ≈ staged; keep .2: composed .66–.73 vs staged .98–.99, A .92–.99, matched +.02 to +.39 (5/6 ≥ +.24). lookup_add keep .3/.2: composed ≈ staged (.80/.48), B is the bottleneck, matched −.19 to +.09 |
+| `socrates_qwen7b_discovery_001_dense` | `socrates_qwen7b_discovery` | 1c848bb | 7B dense, discovery 2,824 episodes: A .055, B .136, composed .014, oracle .067; A and B both correct in 17 episodes. Outputs well-formed (17 malformed of 14,120); the model does not know these long-tail facts (birth years of minor people, final venues) |
 Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjusted model
 (|log-odds| 5–8 under quasi-separation, e.g. −5.4 where raw was 0); use the `_firth_` runs.
 
@@ -110,6 +114,14 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
     at the dense level. Either Wanda's mask without weight updates causes the effect, or
     SparseGPT is simply milder at the same sparsity. Needed: harsher SparseGPT budgets
     (keep .3/.2) compared at matched atomic damage, and the lookup_add result (running).
+13. **SparseGPT delays, but does not remove, the lookup effect.** On lookup the extra composed
+    damage appears only at keep .2 (composed .66–.73 vs staged ≥ .98; matched up to +.39),
+    so it is not Wanda-specific; SparseGPT needs a harsher budget to reach it. On lookup_add
+    SparseGPT damages B (addition) first and composed tracks staged at every budget, unlike
+    Wanda. Layer bands also fail on lookup_add (observation 11 holds).
+14. **SOCRATES is out of reach for 7B.** Dense knowledge of both hops is ~0.6% on discovery,
+    so the closed-book track cannot run on Qwen2.5-7B as imported; it needs a much larger model
+    (PLGrid) or a source of more popular facts.
 
 ## Open follow-ups
 
@@ -131,8 +143,7 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
      the user's accepted license + token on the server, never in configs). Same configs.
   3. *Second compression method*: SparseGPT implemented and running (`sparsegpt.py`; screen
      `pruner`). Quantization (RTN/AWQ in `weight_compression.py`) still needs a screen adapter.
-  4. *SOCRATES closed-book track*: imported (`socrates_v1_import_002`, see
-     `docs/factual_composition_design.md` §9); dense discovery competence queued.
+  4. *SOCRATES closed-book track*: imported; 7B knows almost none of the facts (obs. 14).
 - Mitigation: protect layers 11/18 (or components selected on discovery) vs random and
   layer-cost-matched protection at the same budget (`docs/protected_pruning.md`).
 - Localization with multi-layer windows (e.g. 20–24) and component-level probes on discovery.
