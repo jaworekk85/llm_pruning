@@ -59,6 +59,7 @@ modes {composed, mixed} x seeds {11, 23, 37}; 4096 discovery tokens per calibrat
 | `add_directb_server_sparsegpt_128_001` (+ analysis `_002`) | `composition_add_directb_server_sparsegpt_128` | 09289f8 | SparseGPT keep .5/.4: composed .89–.92 vs staged .92–.97 (dense .93); matched −.12 to 0 |
 | `{lookup,add_directb}_server_sparsegpt_harsh_128_001` (+ analysis `_001`) | `*_server_sparsegpt_harsh_128` | d4b5d6c | lookup keep .3: composed .91–.96 ≈ staged; keep .2: composed .66–.73 vs staged .98–.99, A .92–.99, matched +.02 to +.39 (5/6 ≥ +.24). lookup_add keep .3/.2: composed ≈ staged (.80/.48), B is the bottleneck, matched −.19 to +.09 |
 | `socrates_qwen7b_discovery_001_dense` | `socrates_qwen7b_discovery` | 1c848bb | 7B dense, discovery 2,824 episodes: A .055, B .136, composed .014, oracle .067; A and B both correct in 17 episodes. Outputs well-formed (17 malformed of 14,120); the model does not know these long-tail facts (birth years of minor people, final venues) |
+| `lookup_server_{rtn,awq,noise}_128_001`, `add_directb_server_rtn_128_001` (+ margin analyses) | `composition_*_server_{rtn,awq,noise}_128` | 61b9ef2 | weight quantization, group 128 (2-bit collapses everything). 3-bit lookup: RTN composed .58 vs staged .85 (matched +.25); AWQ .65 vs .97 (+.23 to +.37); RTN-matched noise .57 vs .93 (+.15 to +.47). 4-bit: composed .87–.93, matched ≤ +.08. lookup_add RTN 3-bit: composed .28 vs staged .74 (+.32) |
 Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjusted model
 (|log-odds| 5–8 under quasi-separation, e.g. −5.4 where raw was 0); use the `_firth_` runs.
 
@@ -122,6 +123,12 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
 14. **SOCRATES is out of reach for 7B.** Dense knowledge of both hops is ~0.6% on discovery,
     so the closed-book track cannot run on Qwen2.5-7B as imported; it needs a much larger model
     (PLGrid) or a source of more popular facts.
+15. **Quantization reproduces the composition-specific damage.** At 3 bits composed falls far
+    below staged beyond the margin control (lookup RTN/AWQ, lookup_add RTN), while A/B stay
+    high; 4 bits is nearly harmless and 2 bits destroys everything. Noise matched to the RTN
+    error per block does the same, so the effect follows the size of the weight perturbation,
+    not quantization structure. With Wanda and SparseGPT (keep .2), this gives three
+    compression families showing extra composed damage (observations 12–13).
 
 ## Open follow-ups
 
@@ -134,7 +141,7 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
   11/23/37 (block 128, damping .01, escalated x10 on failed factorization and reported).
   Margin analysis with the earlier Wanda bin edges after each. Then (queue h) SOCRATES dense
   competence on discovery (`socrates_qwen7b_discovery`, fill-in-the-blank chat policy).
-  Queue k (2026-12-11, `queue_2026-12-11k.sh`): quantization screens (screen `quantizer`): RTN,
+  Queue k (2026-12-11, `queue_2026-12-11k.sh`, lookup done): quantization screens (screen `quantizer`): RTN,
   AWQ-style and RTN-matched noise at 4/3/2 bits, group 128, composed calibration (AWQ/noise seeds
   11/23/37), both families + margins. AWQ smoke: 107 s, peak 16.6 GiB, output error .75x RTN.
   Queue j (after h): SparseGPT keep .3/.2 (composed + mixed, 3 seeds), both families + margins.

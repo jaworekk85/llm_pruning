@@ -4,8 +4,7 @@ Main paper: ICML 2027 or IJCAI 2027 (undecided). UCT on hold (not closed); Waika
 independent (strategy §Venues). Side, blocked time only: ICCV, `docs/projects/iccv2027.md`.
 
 ## Current state
-
-Phase 1 done; 7B dense + exploratory Wanda validation screens (below); no test/confirmation.
+7B exploratory validation screens only (below); no test/confirmation.
 
 ## Verified
 
@@ -30,8 +29,9 @@ final overtakes intermediate at layers 22-24 dense, often not after pruning.
 Scaling: 3B lookup keep .5 composed .31-.40 vs staged .85-.95 (+.44-.52 beyond margin);
 1.5B and add-3B at floor. Protected screen (16 discovery components, kv-ignore): no mitigation
 (composed = plain Wanda, both families); layer-band reallocation hurts. SparseGPT: lookup effect
-only at keep .2 (+.24-.39 beyond margin); lookup_add breaks B first. SOCRATES: 7B knows ~0.6%.
-Planned: Llama-3.1-8B (needs HF token), quantization screen adapter; test last.
+only at keep .2 (+.24-.39 beyond margin); lookup_add breaks B first. Quantization 3-bit (RTN,
+AWQ, matched noise): composed far below staged (+.15-.47). SOCRATES: 7B knows ~0.6%.
+Planned: Llama-3.1-8B (needs HF token); Celebrities + geography competence; test last.
 
 SOCRATES: imported, infeasible at 7B (`docs/factual_composition_design.md` §9-10).
 ICCV side (Qwen2-VL-2B, exploratory): quantization (RTN/AWQ 3-bit) hurts binding, not controls, on
