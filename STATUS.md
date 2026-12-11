@@ -30,10 +30,10 @@ Scaling: 3B lookup keep .5 composed .31-.40 vs staged .85-.95 (+.44-.52 beyond m
 1.5B and add-3B at floor. Protected screen (16 discovery components, kv-ignore): no mitigation
 (composed = plain Wanda, both families); layer-band reallocation hurts. SparseGPT: lookup effect
 only at keep .2 (+.24-.39 beyond margin); lookup_add breaks B first. Quantization 3-bit (RTN,
-AWQ, matched noise): composed far below staged (+.15-.47). SOCRATES: 7B knows ~0.6%.
-Planned: Llama-3.1-8B (needs HF token); Celebrities + geography competence; test last.
+AWQ, matched noise): composed far below staged. Closed-book: SOCRATES infeasible; geography
+(Wikidata) and Celebrities usable at 7B. Llama-3.1-8B running (queue o).
+Planned: closed-book pruning screens (geography, Celebrities); test last.
 
-SOCRATES: imported, infeasible at 7B (`docs/factual_composition_design.md` §9-10).
 ICCV side (Qwen2-VL-2B, exploratory): quantization (RTN/AWQ 3-bit) hurts binding, not controls, on
 synthetic and real images; pruning only on synthetic; matched noise not. `docs/projects/iccv2027.md`.
 Limits: exploratory uncertainty/point flags; context use ≠ factual storage;

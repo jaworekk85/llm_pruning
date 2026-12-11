@@ -60,6 +60,10 @@ modes {composed, mixed} x seeds {11, 23, 37}; 4096 discovery tokens per calibrat
 | `{lookup,add_directb}_server_sparsegpt_harsh_128_001` (+ analysis `_001`) | `*_server_sparsegpt_harsh_128` | d4b5d6c | lookup keep .3: composed .91–.96 ≈ staged; keep .2: composed .66–.73 vs staged .98–.99, A .92–.99, matched +.02 to +.39 (5/6 ≥ +.24). lookup_add keep .3/.2: composed ≈ staged (.80/.48), B is the bottleneck, matched −.19 to +.09 |
 | `socrates_qwen7b_discovery_001_dense` | `socrates_qwen7b_discovery` | 1c848bb | 7B dense, discovery 2,824 episodes: A .055, B .136, composed .014, oracle .067; A and B both correct in 17 episodes. Outputs well-formed (17 malformed of 14,120); the model does not know these long-tail facts (birth years of minor people, final venues) |
 | `lookup_server_{rtn,awq,noise}_128_001`, `add_directb_server_rtn_128_001` (+ margin analyses) | `composition_*_server_{rtn,awq,noise}_128` | 61b9ef2 | weight quantization, group 128 (2-bit collapses everything). 3-bit lookup: RTN composed .58 vs staged .85 (matched +.25); AWQ .65 vs .97 (+.23 to +.37); RTN-matched noise .57 vs .93 (+.15 to +.47). 4-bit: composed .87–.93, matched ≤ +.08. lookup_add RTN 3-bit: composed .28 vs staged .74 (+.32) |
+| `add_directb_server_{awq,noise}_128_001` (+ margin analyses) | `composition_add_directb_server_{awq,noise}_128` | 61b9ef2 | 3-bit: AWQ composed .66 vs staged .90 (matched +.10 to +.15); matched noise .29 vs .91 (+.48 to +.59); 4-bit ≤ +.15; 2-bit collapse |
+| `celebrities_qwen7b_discovery_001_dense` | `celebrities_qwen7b_discovery` | 351315e | Compositional Celebrities, discovery 3,333: A .64, B .60, composed .19, staged .44; both hops known 1,304, composed given both .40. Country-property categories usable (capital, TLD, currency, calling code: composed given both .60–.82); birth-year/date and foreign-name categories near 0 |
+| `geography_qwen7b_discovery_001_dense` | `geography_qwen7b_discovery` | 1fc0662 | geography v1 (Wikidata snapshot `_005`, 7,102 episodes, 19 compositions), discovery 3,837: A .65, B .94, composed .70, oracle .93, staged .90; both hops known 2,304, composed given both .83. Weakest: "capital of the country where <city> is" (.50; answers the regional capital, e.g. Rajkot → Gandhinagar) |
+
 Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjusted model
 (|log-odds| 5–8 under quasi-separation, e.g. −5.4 where raw was 0); use the `_firth_` runs.
 
@@ -129,6 +133,12 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
     error per block does the same, so the effect follows the size of the weight perturbation,
     not quantization structure. With Wanda and SparseGPT (keep .2), this gives three
     compression families showing extra composed damage (observations 12–13).
+16. **Closed-book tracks are feasible at 7B, unlike SOCRATES.** Geography (built from a
+    Wikidata snapshot) and the country-property part of Compositional Celebrities have
+    enough episodes with both hops known for a pruning/quantization screen on validation.
+    Geography caveat: cities are dominated by a few countries (largest component 1,088
+    episodes), so validation is smaller than planned (1,582); a per-country city cap in v2
+    would balance it.
 
 ## Open follow-ups
 
@@ -147,6 +157,8 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
   Queue j (after h): SparseGPT keep .3/.2 (composed + mixed, 3 seeds), both families + margins.
   SparseGPT GPU smoke (2 groups): ~5 min pruning per condition, peak 20 GiB; 1 of 196
   projections needed damping .1.
+- **Running (queue o, 2026-12-11):** Llama-3.1-8B-Instruct (rev `0e9e39f`): token audit, dense
+  margins, Wanda keep .5/.4/.3 (composed + mixed, 3 seeds), margin analysis; both families.
 - **Planned for the paper (agreed 2026-12-08; in order of value):**
   1. *Mitigation*: component protection failed (observation 10); layer bands running (above).
   2. *Second model family*: Llama-3.1-8B-Instruct (Llama adapters exist; gated on HF: needs
