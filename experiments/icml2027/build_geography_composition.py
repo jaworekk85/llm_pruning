@@ -111,7 +111,7 @@ def load_snapshot(directory):
     return {"pairs": {name: pairs(name) for name in (
                 "country_capital", "country_continent", "country_currency", "country_language",
                 "country_highest_point", "country_water", "city_country", "city_water", "capital_water",
-                "lake_country", "river_country", "river_mouth", "mountain_range", "mountain_country")},
+                "lake_country", "river_mouth", "mountain_range", "mountain_country")},
             "labels": labels, "aliases": aliases, "links": links, "population": population}
 
 
@@ -128,6 +128,10 @@ def relations(snapshot):
     """relation -> head kind -> {head: [values]}."""
     p, population = snapshot["pairs"], snapshot["population"]
     countries = set(p["country_capital"]) | set(p["country_continent"]) | set(p["country_currency"])
+    # Fetched P17 values may be historical or non-sovereign entities: keep sovereign states only.
+    for name in ("city_country", "lake_country", "mountain_country"):
+        p[name] = {head: [v for v in values if v in countries] for head, values in p[name].items()}
+        p[name] = {head: values for head, values in p[name].items() if values}
     cities_by_country = defaultdict(list)
     for city, values in p["city_country"].items():
         if len(values) == 1:
