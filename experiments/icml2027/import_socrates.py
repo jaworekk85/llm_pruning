@@ -22,7 +22,6 @@ import argparse
 import ast
 import csv
 import json
-import random
 import sys
 from collections import Counter, defaultdict
 from dataclasses import asdict
@@ -33,6 +32,7 @@ for path in (REPO_ROOT, REPO_ROOT / "src"):
     sys.path.insert(0, str(path))
 
 from llm_pruning.alias_answers import normalize_answer
+from llm_pruning.fact_splits import check_fractions, connected_components, stratified_component_splits
 from llm_pruning.linked_tasks import validate_linked_records
 from llm_pruning.prompt_records import PromptRecord
 from llm_pruning.run_artifacts import RunArtifacts, file_fingerprint
@@ -40,7 +40,6 @@ from llm_pruning.run_artifacts import RunArtifacts, file_fingerprint
 BENCHMARK_ID = "socrates_v1"
 SOURCE = "SOCRATES_v1 (soheeyang/SOCRATES@7c2cf59689afde52b16ce41222b43563ba3b49f3)"
 PINNED_SHA256 = "7c24c81bd09e6362e9312dad768c6d54984c37c7c87812b8c1d3d2c65cab19c0"
-SPLITS = ("discovery", "validation", "test")
 CO_OCCURRENCE = ("wimbd.dolma(e1,e2)", "wimbd.dolma(e2,e3)", "wimbd.dolma(e1,e3)", "wimbd.dolma(e1,e2,e3)",
                  "searchcount(e1,e3)")
 
@@ -88,52 +87,15 @@ def episode_prompts(row):
 
 def components(rows, prompts):
     """Union of facts (by QID and by value) and of identical prompt texts."""
-    parent = {}
-
-    def find(node):
-        parent.setdefault(node, node)
-        while parent[node] != node:
-            parent[node] = parent[parent[node]]
-            node = parent[node]
-        return node
-
-    for row, built in zip(rows, prompts, strict=True):
-        nodes = [("r1", row["r1.category"], entity_key(row, "e1")), ("r1", row["r1.category"], row["e1.value"]),
-                 ("r2", row["r2.category"], entity_key(row, "e2")), ("r2", row["r2.category"], row["e2.value"]),
-                 *(("prompt", " ".join(text.lower().split())) for text in built[:4])]
-        for node in nodes[1:]:
-            parent[find(node)] = find(nodes[0])
-    roots = [find(("r1", row["r1.category"], entity_key(row, "e1"))) for row in rows]
-    order = {root: index for index, root in enumerate(dict.fromkeys(roots))}
-    return [f"socrates_cc{order[root]:04d}" for root in roots]
-
-
-def assign_splits(rows, groups, seed, fractions):
-    """Seeded greedy assignment of whole components, stratified by bridge type (rows)."""
-    by_type = defaultdict(Counter)
-    for row, group in zip(rows, groups):
-        by_type[row["e2.rough_category"]][group] += 1
-    split_of = {}
-    rng = random.Random(seed)
-    for bridge_type in sorted(by_type):
-        sizes = by_type[bridge_type]
-        names = sorted(sizes)
-        rng.shuffle(names)
-        names.sort(key=lambda name: -sizes[name])  # stable: shuffled order breaks size ties
-        filled = Counter()
-        total = sum(sizes.values())
-        for name in names:
-            deficit = {split: fractions[split] * total - filled[split] for split in SPLITS}
-            choice = max(SPLITS, key=lambda split: (deficit[split], -SPLITS.index(split)))
-            split_of[name] = choice
-            filled[choice] += sizes[name]
-    return split_of
+    return connected_components([
+        [("r1", row["r1.category"], entity_key(row, "e1")), ("r1", row["r1.category"], row["e1.value"]),
+         ("r2", row["r2.category"], entity_key(row, "e2")), ("r2", row["r2.category"], row["e2.value"]),
+         *(("prompt", " ".join(text.lower().split())) for text in built[:4])]
+        for row, built in zip(rows, prompts, strict=True)], prefix="socrates_cc")
 
 
 def build_records(rows, *, seed=2027, fractions=None):
-    fractions = fractions or {"discovery": .4, "validation": .3, "test": .3}
-    if set(fractions) != set(SPLITS) or abs(sum(fractions.values()) - 1) > 1e-9 or min(fractions.values()) <= 0:
-        raise ValueError("fractions must give positive discovery/validation/test shares summing to 1")
+    fractions = check_fractions(fractions or {"discovery": .4, "validation": .3, "test": .3})
     excluded = Counter()
     candidates = []
     for row in rows:
@@ -163,7 +125,7 @@ def build_records(rows, *, seed=2027, fractions=None):
         kept.append(row)
         prompts.append(built)
     groups = components(kept, prompts)
-    split_of = assign_splits(kept, groups, seed, fractions)
+    split_of = stratified_component_splits(groups, [row["e2.rough_category"] for row in kept], seed, fractions)
     records = []
     b_matches = 0
     for row, group, (a, b, composed, oracle, staged) in zip(kept, groups, prompts, strict=True):

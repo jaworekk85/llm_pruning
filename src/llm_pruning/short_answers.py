@@ -1,7 +1,8 @@
 """Short answers and greedy generation; no answer extraction by guessing.
 
 Policies: ``plain_short_v1``/``tokenizer_chat_v1`` ask for one integer (strict parser);
-``plain_blank_v1``/``tokenizer_chat_blank_v1`` ask to fill a ``___`` blank with free
+``plain_blank_v1``/``tokenizer_chat_blank_v1`` ask to fill a ``___`` blank and
+``plain_text_v1``/``tokenizer_chat_text_v1`` to answer a question briefly; both free
 text, scored against alias sets (``alias_answers.alias_match``).
 """
 from __future__ import annotations
@@ -29,12 +30,15 @@ def parse_integer(text: str) -> int | None:
 
 INTEGER_INSTRUCTION = "Reply with one integer only."
 BLANK_INSTRUCTION = "Fill in the blank (___). Reply with the missing words only."
+TEXT_INSTRUCTION = "Reply with the short answer only."
 # policy -> (formatting, instruction, parser)
 SHORT_POLICIES = {
     "plain_short_v1": ("plain", INTEGER_INSTRUCTION, "strict_integer_v1"),
     "tokenizer_chat_v1": ("chat", INTEGER_INSTRUCTION, "strict_integer_v1"),
     "plain_blank_v1": ("plain", BLANK_INSTRUCTION, "alias_match_v1"),
     "tokenizer_chat_blank_v1": ("chat", BLANK_INSTRUCTION, "alias_match_v1"),
+    "plain_text_v1": ("plain", TEXT_INSTRUCTION, "alias_match_v1"),
+    "tokenizer_chat_text_v1": ("chat", TEXT_INSTRUCTION, "alias_match_v1"),
 }
 
 

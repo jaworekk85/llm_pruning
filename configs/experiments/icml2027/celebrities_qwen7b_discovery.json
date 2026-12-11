@@ -1,0 +1,30 @@
+{
+  "experiment_name": "celebrities_qwen7b_discovery_001",
+  "dataset_path": "../../../results/celebrities_v1_import_001/records.jsonl",
+  "model_name": "Qwen/Qwen2.5-7B-Instruct",
+  "revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+  "device": "cuda",
+  "dtype": "bfloat16",
+  "local_files_only": true,
+  "split": "discovery",
+  "seed": 2027,
+  "prompt_policy": "tokenizer_chat_text_v1",
+  "batch_size": 8,
+  "max_new_tokens": 16,
+  "retained_fractions": [
+    1.0
+  ],
+  "calibration_modes": [
+    "composed"
+  ],
+  "calibration_seeds": [
+    11
+  ],
+  "calibration_token_budget": 4096,
+  "knowledge_scope": "parametric_recall",
+  "bootstrap_samples": 1000,
+  "confidence": 0.95,
+  "min_baseline_accuracy": 0.7,
+  "fixture_run": false,
+  "test_protocol_path": null
+}
