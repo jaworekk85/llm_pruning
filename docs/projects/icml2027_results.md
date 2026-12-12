@@ -64,6 +64,9 @@ modes {composed, mixed} x seeds {11, 23, 37}; 4096 discovery tokens per calibrat
 | `celebrities_qwen7b_discovery_001_dense` | `celebrities_qwen7b_discovery` | 351315e | Compositional Celebrities, discovery 3,333: A .64, B .60, composed .19, staged .44; both hops known 1,304, composed given both .40. Country-property categories usable (capital, TLD, currency, calling code: composed given both .60–.82); birth-year/date and foreign-name categories near 0 |
 | `geography_qwen7b_discovery_001_dense` | `geography_qwen7b_discovery` | 1fc0662 | geography v1 (Wikidata snapshot `_005`, 7,102 episodes, 19 compositions), discovery 3,837: A .65, B .94, composed .70, oracle .93, staged .90; both hops known 2,304, composed given both .83. Weakest: "capital of the country where <city> is" (.50; answers the regional capital, e.g. Rajkot → Gandhinagar) |
 
+| `lookup_llama31_8b_wanda_128_001` (+ margins `lookup_llama31_8b_token_audit_001_margins_128_001`, analysis `lookup_llama31_8b_margin_analysis_128_001`) | `composition_lookup_llama31_8b_wanda_128` | a7db512 | Llama-3.1-8B-Instruct `0e9e39f`. Dense A .82, B .98, composed .74, staged .84. Keep .5: composed .42–.52 vs staged .73–.75, A ≥ .96; matched +.16 to +.28, all 6 CIs above 0. Keep .4/.3 collapse (A ≤ .28) |
+| `add_directb_llama31_8b_wanda_128_001` (+ margins, analysis) | `composition_add_directb_llama31_8b_wanda_128` | a7db512 | **format failure**: dense B .28, composed 0. Llama explains ("To find the answer, we need to add…") despite "Reply with one integer only"; 60% of B and all composed outputs malformed. Not usable; policy check on discovery queued (`queue_2026-12-12r.sh`) |
+| `geography_v2_build_002` (snapshot `wikidata_geo_2026-12-11_008`) | builder v2 | 9987f4a | 4,771 episodes, 29 compositions, discovery 2,039 / validation 1,377 / test 1,355; largest component 173; popularity tertiles balanced. `_001` superseded after a manual sample check (echo and 2-char aliases, minor streams as city rivers, head named in bridge) |
 Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjusted model
 (|log-odds| 5–8 under quasi-separation, e.g. −5.4 where raw was 0); use the `_firth_` runs.
 
@@ -139,6 +142,9 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
     Geography caveat: cities are dominated by a few countries (largest component 1,088
     episodes), so validation is smaller than planned (1,582); a per-country city cap in v2
     would balance it.
+17. **The lookup effect replicates in a second model family.** Llama-3.1-8B-Instruct at keep .5
+    shows the same composed-beyond-staged damage after margin matching (+.16 to +.28) while A
+    stays intact. Llama is more fragile: keep .4 already collapses all variants.
 
 ## Open follow-ups
 
@@ -157,7 +163,7 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
   Queue j (after h): SparseGPT keep .3/.2 (composed + mixed, 3 seeds), both families + margins.
   SparseGPT GPU smoke (2 groups): ~5 min pruning per condition, peak 20 GiB; 1 of 196
   projections needed damping .1.
-- **Running (queue o, 2026-12-11):** Llama-3.1-8B-Instruct (rev `0e9e39f`): token audit, dense
+- **Done (queue o, 2026-12-11):** Llama-3.1-8B-Instruct (rev `0e9e39f`): token audit, dense
   margins, Wanda keep .5/.4/.3 (composed + mixed, 3 seeds), margin analysis; both families.
 - **Planned for the paper (agreed 2026-12-08; in order of value):**
   1. *Mitigation*: component protection failed (observation 10); layer bands running (above).

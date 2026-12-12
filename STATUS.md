@@ -23,15 +23,15 @@ Keep .4, composed vs staged chain, extra damage beyond dense margin (matched): l
 +.12-.22; lookup_add (direct_b) +.22-.41 (composed .16-.27 vs staged .52-.74); filler24 and
 items8 +.19-.45; items16 at floor (dense composed .27). Dense composed gap grows with
 difficulty (v1 .96, filler24 .79, items8 .69) while A/B/staged stay >= .95.
-Errors echo the intermediate; fragile items have a low dense composed margin.
-Localization (keep .4): no single layer repairs composed; layers 11, 18 help; logit lens:
-final overtakes intermediate at layers 22-24 dense, often not after pruning.
+Errors echo the intermediate; fragile items: low dense margin. Localization: no single layer
+repairs composed; logit lens: final overtakes intermediate late (22-24), often not after pruning.
 Scaling: 3B lookup keep .5 composed .31-.40 vs staged .85-.95 (+.44-.52 beyond margin);
 1.5B and add-3B at floor. Protected screen (16 discovery components, kv-ignore): no mitigation
 (composed = plain Wanda, both families); layer-band reallocation hurts. SparseGPT: lookup effect
 only at keep .2 (+.24-.39 beyond margin); lookup_add breaks B first. Quantization 3-bit (RTN,
 AWQ, matched noise): composed far below staged. Closed-book: SOCRATES infeasible; geography
-(Wikidata) and Celebrities usable at 7B. Llama-3.1-8B running (queue o).
+(Wikidata, v2) and Celebrities usable at 7B. Llama-3.1-8B lookup keep .5: +.16-.28 (replicates);
+Llama lookup_add: format failure (explains), prompt-policy check on discovery running.
 Planned: closed-book pruning screens (geography, Celebrities); test last.
 
 ICCV side (Qwen2-VL-2B, exploratory): quantization (RTN/AWQ 3-bit) hurts binding, not controls, on
