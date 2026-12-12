@@ -86,3 +86,15 @@ def test_candidate_likelihoods_match_manual_shifted_token_reference(tiny_loaded,
         assert score.token_count == len(answer_positions)
         assert score.sum_logprob == pytest.approx(expected_sum, abs=1e-5)
         assert score.mean_logprob == pytest.approx(expected_sum / len(answer_positions), abs=1e-6)
+
+
+def test_system_policy_adds_system_message_only_for_that_policy(tiny_loaded):
+    from llm_pruning.short_answers import format_short_prompt, short_answer_protocol
+    tokenizer = tiny_loaded.tokenizer
+    tokenizer.chat_template = ("{% for m in messages %}<{{ m['role'] }}>{{ m['content'] }}{% endfor %}"
+                               "{% if add_generation_prompt %}<assistant>{% endif %}")
+    text = format_short_prompt("What is 2 plus 3?", tokenizer, "tokenizer_chat_system_v1")
+    assert text.startswith("<system>Give only the final answer.") and text.endswith("<assistant>")
+    assert "<system>" not in format_short_prompt("What is 2 plus 3?", tokenizer, "tokenizer_chat_v1")
+    assert short_answer_protocol(tokenizer, "tokenizer_chat_system_v1")["parser"] == "strict_integer_v1"
+    assert "system" not in short_answer_protocol(tokenizer, "tokenizer_chat_v1")

@@ -80,3 +80,15 @@ def test_geography_builder_compositions_multi_answers_and_exclusions(tmp_path):
     assert audit["excluded"]["answer_named_in_head"] >= 1
     path = build_dataset(tmp_path / "snap", tmp_path / "data", seed=1)
     assert path.exists() and json.loads((tmp_path / "data" / "manifest.json").read_text())["status"] == "complete"
+
+
+def test_echo_aliases_short_aliases_and_head_inside_bridge_are_removed(tmp_path):
+    from experiments.icml2027.build_geography_composition import candidates
+    write_snapshot(tmp_path / "snap")
+    snapshot = load_snapshot(tmp_path / "snap")
+    snapshot["aliases"]["Q7"] += ["Hungary", "hu"]  # echo of the bridge, too-short code
+    snapshot["labels"]["Q4"] = "Hungary Lake"  # bridge named inside the head
+    items, excluded = candidates(snapshot)
+    language = [i for i in items if i["composition"] == "city_country_language" and i["bridge"] == "Q1"]
+    assert language and all(i["final_names"] == ["Hungarian"] for i in language)
+    assert not any(i["head"] == "Q4" for i in items) and excluded["answer_named_in_head"] >= 1

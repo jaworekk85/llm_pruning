@@ -20,8 +20,10 @@ heads per composition and bridge (most-linked first) so a few countries do not d
 head popularity tertiles (sitelinks) as a difficulty label. v1 is in Git history (1fc0662).
 Splits: connected components of shared facts and prompts, stratified by composition.
 Exclusions (audit.json): multi-valued first hops, unlabelled or unscorable answers,
-bridges or answers named inside the head (e.g. Luxembourg City), a city that is the
-requested capital/largest city, and heads over the per-bridge cap.
+bridges or answers named inside the head or the head inside the bridge (Luxembourg City,
+Saint Vincent), a city that is the requested capital/largest city, and heads over the
+per-bridge cap. Answer aliases equal to the head or bridge name are dropped; aliases need
+>= 3 normalized characters; water answers need >= 20 sitelinks (P206 lists minor streams).
 """
 from __future__ import annotations
 
@@ -44,7 +46,8 @@ from llm_pruning.run_artifacts import RunArtifacts, file_fingerprint
 
 BENCHMARK_ID = "geography_two_hop_v2"
 LARGEST_MARGIN = 1.3
-MIN_ALIAS_CHARS = 2
+MIN_ALIAS_CHARS = 3  # aliases (not labels) shorter than this are dropped (e.g. "id" for Indonesia)
+MIN_WATER_ANSWER_LINKS = 20  # P206 lists minor streams; keep well-known rivers/bodies of water only
 MAX_HEADS_PER_BRIDGE = 4  # per composition and bridge entity: most-linked heads first (balance)
 POPULARITY_BINS = ("low", "mid", "high")  # head sitelink tertiles over kept episodes
 
@@ -172,12 +175,12 @@ def relations(snapshot):
 
 
 def names(snapshot, item):
-    """Label first, then aliases with a scorable normalized form of >= MIN_ALIAS_CHARS."""
+    """Label first (>= 2 normalized chars), then aliases of >= MIN_ALIAS_CHARS."""
     label = snapshot["labels"].get(item)
-    if not label or len(normalize_answer(label)) < MIN_ALIAS_CHARS:
+    if not label or len(normalize_answer(label)) < 2:
         return []
     out = [label, *snapshot["aliases"].get(item, [])]
-    return list(dict.fromkeys(a for a in out if len(normalize_answer(a)) >= MIN_ALIAS_CHARS))
+    return list(dict.fromkeys([label, *(a for a in out[1:] if len(normalize_answer(a)) >= MIN_ALIAS_CHARS)]))
 
 
 def _within(short, long):
@@ -197,16 +200,26 @@ def candidates(snapshot):
                 continue
             bridge = bridges[0]
             finals = second_maps[second_kind].get(bridge, [])
+            if second == "water":
+                finals = [f for f in finals if snapshot["links"].get(f, 0) >= MIN_WATER_ANSWER_LINKS]
             head_names, bridge_names = names(snapshot, head), names(snapshot, bridge)
-            final_names = list(dict.fromkeys(n for f in finals for n in names(snapshot, f)))
+            # An answer alias equal to the bridge or head name would reward echoing the question
+            # (e.g. "Nepal" listed as an alias of the Nepali language).
+            echoed = {normalize_answer(n) for n in [*head_names, *bridge_names]}
+            raw_finals = list(dict.fromkeys(n for f in finals for n in names(snapshot, f)))
+            final_names = [n for n in raw_finals if normalize_answer(n) not in echoed]
             if not finals:
                 excluded["no_second_hop_fact"] += 1
                 continue
-            if not head_names or not bridge_names or not final_names:
+            if not head_names or not bridge_names or not raw_finals:
                 excluded["unlabelled_or_unscorable"] += 1
                 continue
-            if _within(bridge_names[0], head_names[0]) or any(_within(f, head_names[0]) for f in final_names[:1]):
+            if (_within(bridge_names[0], head_names[0]) or _within(head_names[0], bridge_names[0])
+                    or any(_within(f, head_names[0]) for f in raw_finals[:1])):
                 excluded["answer_named_in_head"] += 1
+                continue
+            if not final_names:
+                excluded["answers_only_echo_question"] += 1
                 continue
             if kind == "city" and second in ("capital", "largest_city") and head in (
                     rel[second]["country"].get(bridge, [])):
@@ -284,7 +297,8 @@ def build_records(snapshot, *, seed=2027, fractions=None):
              "multi_answer_episodes": sum(r.metadata["final_answer_count"] > 1 for r in reference),
              "episodes_per_popularity_bin": dict(Counter(r.metadata["popularity_bin"] for r in reference)),
              "max_heads_per_bridge": MAX_HEADS_PER_BRIDGE,
-             "largest_margin": LARGEST_MARGIN, "min_alias_chars": MIN_ALIAS_CHARS}
+             "largest_margin": LARGEST_MARGIN, "min_alias_chars": MIN_ALIAS_CHARS,
+             "min_water_answer_links": MIN_WATER_ANSWER_LINKS}
     return records, audit
 
 

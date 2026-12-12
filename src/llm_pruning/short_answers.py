@@ -39,7 +39,11 @@ SHORT_POLICIES = {
     "tokenizer_chat_blank_v1": ("chat", BLANK_INSTRUCTION, "alias_match_v1"),
     "plain_text_v1": ("plain", TEXT_INSTRUCTION, "alias_match_v1"),
     "tokenizer_chat_text_v1": ("chat", TEXT_INSTRUCTION, "alias_match_v1"),
+    # Same as tokenizer_chat_v1 plus a system message, for models that explain despite the
+    # user instruction (e.g. Llama-3.1 on addition). Choose per model on discovery only.
+    "tokenizer_chat_system_v1": ("chat", INTEGER_INSTRUCTION, "strict_integer_v1"),
 }
+SYSTEM_MESSAGES = {"tokenizer_chat_system_v1": "Give only the final answer. Do not explain or show work."}
 
 
 def is_plain_policy(policy: str) -> bool:
@@ -59,7 +63,8 @@ def short_answer_protocol(tokenizer, policy: str) -> dict:
         template = tokenizer.get_chat_template()
     return {"policy": policy, "add_special_tokens": template is None,
             "template_sha256": hashlib.sha256(template.encode()).hexdigest() if template else None,
-            "instruction": instruction, "parser": parser,
+            "instruction": instruction, "parser": parser, **({"system": SYSTEM_MESSAGES[policy]}
+                                                             if policy in SYSTEM_MESSAGES else {}),
             "decoding": "greedy", "instruction_language": "en"}
 
 
@@ -68,9 +73,10 @@ def format_short_prompt(prompt: str, tokenizer, policy: str) -> str:
     content = prompt.strip() + "\n" + protocol["instruction"]
     if is_plain_policy(policy):
         return content + "\nAnswer:"
-    return tokenizer.apply_chat_template(
-        [{"role": "user", "content": content}], tokenize=False, add_generation_prompt=True,
-    )
+    messages = [{"role": "user", "content": content}]
+    if "system" in protocol:
+        messages.insert(0, {"role": "system", "content": protocol["system"]})
+    return tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
 
 
 def encode_short_prompts(loaded, prompts: list[str], policy: str, *, reserve_tokens: int = 0):
