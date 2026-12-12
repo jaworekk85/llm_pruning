@@ -59,8 +59,14 @@ class CompositionConfig:
     quantizer: str | None = None
     bits: tuple = ()
     quant_group_size: int = 128
+    # Optional: evaluate (and calibrate on) only these template_ids, chosen on discovery.
+    include_template_ids: tuple | None = None
 
     def __post_init__(self):
+        if self.include_template_ids is not None and (
+                not isinstance(self.include_template_ids, (list, tuple)) or not self.include_template_ids
+                or any(not isinstance(t, str) or not t for t in self.include_template_ids)):
+            raise ValueError("include_template_ids must be a nonempty list of template ids")
         if self.quantizer is not None:
             if self.quantizer not in QUANTIZERS:
                 raise ValueError(f"quantizer must be one of {sorted(QUANTIZERS)}")
@@ -139,6 +145,8 @@ class CompositionConfig:
         data = asdict(self)
         for key in ("retained_fractions", "calibration_modes", "calibration_seeds", "bits"):
             data[key] = list(data[key])
+        if data["include_template_ids"] is not None:
+            data["include_template_ids"] = list(data["include_template_ids"])
         data["dataset_path"] = str(self.dataset_path)
         data["test_protocol_path"] = str(self.test_protocol_path) if self.test_protocol_path else None
         data["calibration_dataset_path"] = str(self.calibration_dataset_path) if self.calibration_dataset_path else None

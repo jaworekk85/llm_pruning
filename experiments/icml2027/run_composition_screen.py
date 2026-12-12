@@ -86,6 +86,12 @@ def preflight(config):
             validate_controlled_benchmark([r for e in source.values() for r in e.values()])
     discovery = {key: e for key, e in source.items()
                  if e["a"].split == "discovery" and e["a"].metadata["knowledge_scope"] == config.knowledge_scope}
+    if config.include_template_ids is not None:
+        keep = set(config.include_template_ids)
+        if not keep <= {e["a"].metadata.get("template_id") for e in episodes.values()}:
+            raise ValueError("include_template_ids names a template_id absent from the dataset")
+        selected = {k: e for k, e in selected.items() if e["a"].metadata.get("template_id") in keep}
+        discovery = {k: e for k, e in discovery.items() if e["a"].metadata.get("template_id") in keep}
     if not selected or not discovery:
         raise ValueError("Evaluation and discovery episodes required in the configured knowledge_scope")
     if not config.fixture_run and any(e["a"].metadata["dataset_role"] == "engineering_fixture"

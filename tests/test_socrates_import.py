@@ -96,3 +96,25 @@ def test_alias_set_screen_runs_with_blank_policy(tmp_path, tiny_loaded):
         decisions = list(csv.DictReader(handle))
     assert {d["variant"] for d in decisions} == {"a", "b", "composed", "oracle", "staged"}
     assert "mentions_intermediate" in decisions[0]
+
+
+def test_include_template_ids_filters_evaluation_and_calibration(tmp_path):
+    from dataclasses import replace
+    from experiments.icml2027.run_composition_screen import preflight
+    source = tmp_path / "socrates.csv"
+    rows = table()
+    for row in rows[::2]:
+        row["category"] = "other-type"
+    with source.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    path = import_dataset(source, tmp_path / "data", seed=3, expected_sha256=None)
+    config = CompositionConfig("f", path, "offline-random", fixture_run=True, knowledge_scope="parametric_recall",
+                               prompt_policy="plain_blank_v1", split="discovery", retained_fractions=(1.,))
+    full, _ = preflight(config)
+    selected, discovery = preflight(replace(config, include_template_ids=("found-year-prize",)))
+    assert {e["a"].metadata["template_id"] for e in [*selected.values(), *discovery.values()]} == {"found-year-prize"}
+    assert len(selected) < len(full)
+    with pytest.raises(ValueError):
+        preflight(replace(config, include_template_ids=("missing",)))
