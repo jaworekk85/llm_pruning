@@ -67,6 +67,12 @@ modes {composed, mixed} x seeds {11, 23, 37}; 4096 discovery tokens per calibrat
 | `lookup_llama31_8b_wanda_128_001` (+ margins `lookup_llama31_8b_token_audit_001_margins_128_001`, analysis `lookup_llama31_8b_margin_analysis_128_001`) | `composition_lookup_llama31_8b_wanda_128` | a7db512 | Llama-3.1-8B-Instruct `0e9e39f`. Dense A .82, B .98, composed .74, staged .84. Keep .5: composed .42–.52 vs staged .73–.75, A ≥ .96; matched +.16 to +.28, all 6 CIs above 0. Keep .4/.3 collapse (A ≤ .28) |
 | `add_directb_llama31_8b_wanda_128_001` (+ margins, analysis) | `composition_add_directb_llama31_8b_wanda_128` | a7db512 | **format failure**: dense B .28, composed 0. Llama explains ("To find the answer, we need to add…") despite "Reply with one integer only"; 60% of B and all composed outputs malformed. Not usable; policy check on discovery queued (`queue_2026-12-12r.sh`) |
 | `geography_v2_build_002` (snapshot `wikidata_geo_2026-12-11_008`) | builder v2 | 9987f4a | 4,771 episodes, 29 compositions, discovery 2,039 / validation 1,377 / test 1,355; largest component 173; popularity tertiles balanced. `_001` superseded after a manual sample check (echo and 2-char aliases, minor streams as city rivers, head named in bridge) |
+| `{lookup,add_directb}_llama31_8b_policy_{chat,system}_discovery_001_dense` | `composition_*_llama31_8b_policy_*_discovery` | 9987f4a | Llama dense, discovery 64 groups. add: chat malformed B .69 / composed 1.0; system message (`tokenizer_chat_system_v1`) malformed 0, B .58, composed .53, staged .59 → system chosen for add. lookup: chat works (composed .62, staged .89); kept chat for comparability |
+| `geography_v2_qwen7b_discovery_001_dense` | `geography_v2_qwen7b_discovery` | 8ee257b | 7B, discovery 2,039: A .84, B .92, composed .58, staged .83 |
+| `geography_v2_qwen7b_wanda_001` | `geography_v2_qwen7b_wanda` | 8ee257b | closed-book, validation 1,377, composed calib, 3 seeds. Dense composed .60 / staged .77. Keep .5: .52–.53 vs .73; keep .4: .38–.39 vs .58–.60. Raw composed − staged damage +.02 to +.04, all CIs cover 0. **No composition-specific damage** (no margin run) |
+| `celebrities_qwen7b_wanda_001` | `celebrities_qwen7b_wanda` | 8ee257b | closed-book, 5 country-property categories, validation 690, 3 seeds. Dense composed .63 / staged .70. Keep .5: raw +.01 to +.04 (CIs cover 0); **keep .4: composed .26–.27 vs staged .44–.47, raw +.12 to +.13, 3/3 CI > 0** (no margin run; dense composed below staged) |
+| `add_directb_llama31_8b_system_wanda_128_001` (+ margins `_system_margins_128_001`, analysis `_system_margin_analysis_128_001`) | `composition_add_directb_llama31_8b_system_wanda_128` | 523d499 | Llama, system policy. Dense A 1.0, B .72, composed .65, staged .72. **Keep .7/.6: composed .34–.44 vs staged .67–.88, raw +.25 to +.41, matched +.42 to +.60, 12/12 CI > 0.** Keep .5: B collapses (≤ .12), composed 0 |
+| `lookup_llama31_8b_wanda_curve_128_001` (+ analysis `lookup_llama31_8b_curve_margin_analysis_128_001`, chat margins) | `composition_lookup_llama31_8b_wanda_curve_128` | 523d499 | Llama dense curve, composed calib, 3 seeds. Matched composed − staged: keep .8 +.07 (2/3 CI cover 0); .7 +.15 to +.19; .6 +.33 to +.35 (composed .57–.58 vs staged .97–.98); .45 +.14 to +.25 (malformed .5+, collapse) |
 Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjusted model
 (|log-odds| 5–8 under quasi-separation, e.g. −5.4 where raw was 0); use the `_firth_` runs.
 
@@ -145,6 +151,14 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
 17. **The lookup effect replicates in a second model family.** Llama-3.1-8B-Instruct at keep .5
     shows the same composed-beyond-staged damage after margin matching (+.16 to +.28) while A
     stays intact. Llama is more fragile: keep .4 already collapses all variants.
+
+18. **Llama shows a dose-response curve on both context-supplied families.** Lookup: no effect
+    at keep .8, then +.15–.19 (.7) and +.33–.35 (.6) beyond margin; lookup_add (system prompt):
+    +.42–.60 at .7/.6 before B collapses at .5. Staged stays at or above dense.
+19. **Closed-book composition is mostly robust to Wanda (7B).** Geography v2: composed and staged
+    lose about the same (+.02–.04, CIs cover 0) at keep .5/.4. Celebrities country properties:
+    no effect at .5, +.12–.13 at .4 (raw; no margin control yet). The effect may be specific to
+    composing over context-supplied facts; a margin analysis on the closed-book runs is pending.
 
 ## Open follow-ups
 

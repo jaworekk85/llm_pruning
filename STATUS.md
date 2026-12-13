@@ -1,4 +1,4 @@
-# Status — 2026-12-10
+# Status — 2026-12-13
 
 Main paper: ICML 2027 or IJCAI 2027 (undecided). UCT on hold (not closed); Waikato
 independent (strategy §Venues). Side, blocked time only: ICCV, `docs/projects/iccv2027.md`.
@@ -29,10 +29,10 @@ Scaling: 3B lookup keep .5 composed .31-.40 vs staged .85-.95 (+.44-.52 beyond m
 1.5B and add-3B at floor. Protected screen (16 discovery components, kv-ignore): no mitigation
 (composed = plain Wanda, both families); layer-band reallocation hurts. SparseGPT: lookup effect
 only at keep .2 (+.24-.39 beyond margin); lookup_add breaks B first. Quantization 3-bit (RTN,
-AWQ, matched noise): composed far below staged. Closed-book: SOCRATES infeasible; geography
-(Wikidata, v2) and Celebrities usable at 7B. Llama-3.1-8B lookup keep .5: +.16-.28 (replicates);
-Llama lookup_add: format failure (explains), prompt-policy check on discovery running.
-Planned: closed-book pruning screens (geography, Celebrities); test last.
+AWQ, matched noise): composed far below staged. Llama-3.1-8B (2nd family): lookup curve
+keep .8 ~0, .7 +.15-.19, .6 +.33-.35 beyond margin; lookup_add (system-message policy) .7/.6
++.42-.60. Closed-book 7B Wanda: geography v2 no extra damage (+.02-.04, CIs cover 0);
+Celebrities country props only at keep .4 (+.12, raw). Next: closed-book margin analysis; test last.
 
 ICCV side (Qwen2-VL-2B, exploratory): quantization (RTN/AWQ 3-bit) hurts binding, not controls, on
 synthetic and real images; pruning only on synthetic; matched noise not. `docs/projects/iccv2027.md`.
