@@ -96,6 +96,17 @@ def test_alias_set_screen_runs_with_blank_policy(tmp_path, tiny_loaded):
         decisions = list(csv.DictReader(handle))
     assert {d["variant"] for d in decisions} == {"a", "b", "composed", "oracle", "staged"}
     assert "mentions_intermediate" in decisions[0]
+    from experiments.icml2027.analyze_composition_margins import run_analysis
+    from experiments.icml2027.compute_composition_margins import run_margins
+    with patch("experiments.icml2027.compute_composition_margins.load_model", return_value=tiny_loaded):
+        margins = run_margins(config, "socrates_margins", tmp_path / "results")
+    with (margins / "margins.csv").open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert {r["variant"] for r in rows} == {"a", "b", "composed", "oracle"}
+    assert all(int(r["candidate_count"]) > 0 and r["best_alternative"] != r["gold"] for r in rows)
+    assert "Alias-set answers" in (margins / "summary.md").read_text()
+    analysis = run_analysis(margins, output, "socrates_margin_analysis", tmp_path / "results")
+    assert json.loads((analysis / "manifest.json").read_text())["status"] == "complete"
 
 
 def test_include_template_ids_filters_evaluation_and_calibration(tmp_path):

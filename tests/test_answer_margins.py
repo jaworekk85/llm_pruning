@@ -144,3 +144,18 @@ def test_margin_and_analysis_scripts_align_with_screen(tmp_path, tiny_loaded):
     (margins / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
     with pytest.raises(ValueError, match='dataset_sha256'):
         run_analysis(margins, screen, 'mismatch', root)
+
+
+def test_shared_prompt_nll_matches_full_sequence_scoring(tiny_loaded):
+    from llm_pruning.answer_margins import alias_set_margin, shared_prompt_nll
+    prompt, answers = 'Q: capital?\nA:', [' Paris', ' R', ' Rome and more', ' Bern']
+    shared = shared_prompt_nll(tiny_loaded, prompt, answers, add_special_tokens=False, batch_size=3)
+    full = answer_nll(tiny_loaded, [AnswerExample(f'e{i}', prompt, a, 'l', 'c') for i, a in enumerate(answers)],
+                      add_special_tokens=False)
+    assert shared == pytest.approx(full, abs=1e-4)
+    margin = alias_set_margin(tiny_loaded, prompt, [' Paris', ' R'], [' Rome and more', ' Bern'],
+                              add_special_tokens=False, batch_size=2)
+    assert margin.margin == pytest.approx(min(full[2:]) - min(full[:2]), abs=1e-4)
+    assert margin.candidate_count == 2
+    with pytest.raises(ValueError):
+        alias_set_margin(tiny_loaded, prompt, [' Paris'], [' Paris'], add_special_tokens=False)

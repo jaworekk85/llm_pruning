@@ -24,7 +24,10 @@ import torch
 from experiments.icml2027.composition_config import CompositionConfig
 from experiments.icml2027.probe_composition_components import answer_examples
 from experiments.icml2027.run_composition_screen import preflight
-from llm_pruning.answer_margins import MARGIN_DEFINITION, answer_margins
+from llm_pruning.alias_answers import alias_match
+from llm_pruning.answer_margins import MARGIN_DEFINITION, alias_set_margin, answer_margins
+from llm_pruning.linked_tasks import answer_type
+from llm_pruning.prompt_records import load_prompt_records
 from llm_pruning.models import load_model
 from llm_pruning.run_artifacts import RunArtifacts, file_fingerprint
 from llm_pruning.short_answers import is_plain_policy, short_answer_protocol
@@ -32,6 +35,10 @@ from llm_pruning.short_answers import is_plain_policy, short_answer_protocol
 VARIANTS = ("a", "b", "composed", "oracle")
 CANDIDATE_RULE = ("All numbers rendered in the shared context (codes/units, values, filler); "
                   "for lookup_add also every count + addend; gold excluded.")
+ALIAS_CANDIDATE_RULE = ("Alias-set answers: gold = every accepted alias (best one scored); alternatives = "
+                        "every distinct primary answer of the same template and hop in the whole dataset "
+                        "(first hop for A, final hop for B/composed/oracle), plus the intermediate entity "
+                        "for composed/oracle; candidates the alias parser would accept as correct are excluded.")
 FIELDS = ["record_id", "episode_id", "source_group_id", "variant", "template_id", "gold",
           "gold_logprob", "best_alternative", "best_alternative_logprob", "margin", "candidate_count"]
 
@@ -45,6 +52,44 @@ def candidate_numbers(record):
     else:
         numbers |= {n + case["addend"] for _, n in case["entities"]}
     return sorted(numbers - {int(record.target)})
+
+
+def alias_pools(dataset_path):
+    """Distinct primary answers per (template, hop) over the whole dataset (all splits)."""
+    pools = {}
+    for record in load_prompt_records(dataset_path):
+        variant = record.metadata.get("variant")
+        if variant in VARIANTS and answer_type(record) == "alias_set":
+            hop = "first" if variant == "a" else "final"
+            pools.setdefault((record.metadata["template_id"], hop), set()).add(record.target.strip())
+    return {key: sorted(values) for key, values in pools.items()}
+
+
+def alias_candidates(record, pools):
+    golds = list(record.metadata["gold_aliases"])
+    hop = "first" if record.metadata["variant"] == "a" else "final"
+    options = set(pools[(record.metadata["template_id"], hop)])
+    if record.metadata["variant"] in ("composed", "oracle"):
+        options.add(record.metadata["gold_intermediate"].strip())
+    alternatives = sorted(o for o in options if not alias_match(o, golds))
+    if not alternatives:
+        raise ValueError(f"{record.id}: no alternatives left after excluding accepted answers")
+    return golds, alternatives
+
+
+def alias_margins(loaded, records, config, protocol):
+    pools = alias_pools(config.dataset_path)
+    prefix = " " if is_plain_policy(config.prompt_policy) else ""
+    examples = answer_examples(records, loaded.tokenizer, config.prompt_policy)
+    margins = []
+    for index, (record, example) in enumerate(zip(records, examples, strict=True)):
+        golds, alternatives = alias_candidates(record, pools)
+        m = alias_set_margin(loaded, example.prompt, [prefix + g for g in golds], [prefix + a for a in alternatives],
+                             add_special_tokens=protocol["add_special_tokens"], batch_size=max(config.batch_size, 32))
+        margins.append(m)
+        if (index + 1) % 500 == 0:
+            print(f"margins {index + 1}/{len(records)}", flush=True)
+    return margins
 
 
 def reference_records(config):
@@ -73,13 +118,18 @@ def run_margins(config, experiment_name, results_root=REPO_ROOT / "results"):
     if output.exists():
         raise FileExistsError(f"Result directory already exists: {output}")
     records = reference_records(config)
+    kinds = {answer_type(r) for r in records}
+    if len(kinds) != 1:
+        raise ValueError(f"Mixed answer types in the cohort: {sorted(kinds)}")
+    alias = kinds == {"alias_set"}
+    candidate_rule = ALIAS_CANDIDATE_RULE if alias else CANDIDATE_RULE
     if not config.fixture_run and config.revision is None:
         raise ValueError("Pin an immutable model revision before a pretrained research run")
     settings = {**config.to_dict(), "margin_experiment_name": experiment_name, "variants": list(VARIANTS)}
     with RunArtifacts(output, REPO_ROOT, settings, run_kind="composition_answer_margins",
                       dataset=file_fingerprint(config.dataset_path),
                       model={"identifier": config.model_name, "requested_revision": config.revision},
-                      measurement_definitions={"margin": MARGIN_DEFINITION, "candidates": CANDIDATE_RULE},
+                      measurement_definitions={"margin": MARGIN_DEFINITION, "candidates": candidate_rule},
                       fixture_run=config.fixture_run) as run:
         random.seed(config.seed)
         torch.manual_seed(config.seed)
@@ -90,11 +140,14 @@ def run_margins(config, experiment_name, results_root=REPO_ROOT / "results"):
                                      device=str(loaded.device), dtype=str(loaded.model.dtype))
         run.manifest["prompt_protocol"] = protocol
         run.write_json("manifest.json", run.manifest)
-        examples = answer_examples(records, loaded.tokenizer, config.prompt_policy)
-        prefix = " " if is_plain_policy(config.prompt_policy) else ""
-        alternatives = {r.id: [prefix + str(n) for n in candidate_numbers(r)] for r in records}
-        margins = answer_margins(loaded, examples, alternatives, add_special_tokens=protocol["add_special_tokens"],
-                                 batch_size=config.batch_size)
+        if alias:
+            margins = alias_margins(loaded, records, config, protocol)
+        else:
+            examples = answer_examples(records, loaded.tokenizer, config.prompt_policy)
+            prefix = " " if is_plain_policy(config.prompt_policy) else ""
+            alternatives = {r.id: [prefix + str(n) for n in candidate_numbers(r)] for r in records}
+            margins = answer_margins(loaded, examples, alternatives, add_special_tokens=protocol["add_special_tokens"],
+                                     batch_size=config.batch_size)
         rows = [{"record_id": r.id, "episode_id": r.metadata["episode_id"],
                  "source_group_id": r.metadata["source_group_id"], "variant": r.metadata["variant"],
                  "template_id": r.metadata["template_id"], "gold": r.target, "gold_logprob": m.gold_logprob,
@@ -112,7 +165,7 @@ def run_margins(config, experiment_name, results_root=REPO_ROOT / "results"):
                                         "gold_wins_rate": sum(m > 0 for m in chain) / len(chain)}
         lines = ["# Composition answer margins (dense)", "", "Status: complete.",
                  f"Split: {config.split}; reference episodes: {len(composed)}; records: {len(rows)}.",
-                 f"Margin: {MARGIN_DEFINITION}", f"Candidates: {CANDIDATE_RULE}", "",
+                 f"Margin: {MARGIN_DEFINITION}", f"Candidates: {candidate_rule}", "",
                  "| Variant | Median margin | Gold wins closed set |", "|---|---|---|"]
         lines += [f"| {k} | {s['median']:.2f} | {s['gold_wins_rate']:.3f} |" for k, s in stats.items()]
         lines += ["", f"Composed margins inside weaker-link range: {overlap:.3f}.",
@@ -131,7 +184,12 @@ def main():
     config = CompositionConfig.load(args.config)
     if args.validate_only:
         records = reference_records(config)
-        sizes = sorted({len(candidate_numbers(r)) for r in records})
+        if all(answer_type(r) == "alias_set" for r in records):
+            pools = alias_pools(config.dataset_path)
+            counts = [len(alias_candidates(r, pools)[1]) for r in records]
+            sizes = [min(counts), statistics.median(counts), max(counts)]
+        else:
+            sizes = sorted({len(candidate_numbers(r)) for r in records})
         print(f"Valid: {len(records)} reference records ({config.split}); candidates per record: {sizes}; no model loaded.")
         return
     output = run_margins(config, args.experiment_name, args.results_root)
