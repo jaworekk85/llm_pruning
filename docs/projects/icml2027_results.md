@@ -76,6 +76,9 @@ modes {composed, mixed} x seeds {11, 23, 37}; 4096 discovery tokens per calibrat
 | `{geography_v2,celebrities}_qwen7b_margins_001` | `*_qwen7b_wanda` (alias-set margins) | ef52207 | dense closed-set margins (same-template answers + intermediate): composed median 3.7/3.9 vs weaker link 10.3/5.9 (geography/Celebrities); composed inside chain range .999/.997 → matching identifiable |
 | `{geography_v2,celebrities}_qwen7b_wanda_margin_analysis_001` | — | ef52207 | matched composed − staged: geography keep .5 +.04–.05 (CIs cover 0), **keep .4 +.07–.11 (3/3 CI > 0; adjusted log-odds CIs cover 0)**; Celebrities keep .5 +.02–.05 (cover 0), **keep .4 +.13–.14, adjusted +.82–1.0 (3/3 CI > 0)** |
 | `{geography_v2,celebrities}_qwen7b_{rtn,awq,noise}_001` (+ `_margin_analysis_001`) | `*_qwen7b_{rtn,awq,noise}` | ef52207 | 4/3-bit, group 128. 4-bit ≈ 0 everywhere. 3-bit matched: **AWQ geography +.06–.12, Celebrities +.06–.11 (6/6 CI > 0)**; RTN geography +.02 (cover 0), Celebrities +.07 (borderline); matched noise geography +.02–.08 (1/3 CI > 0), Celebrities +.04–.06 (cover 0). Composed .40–.48 vs staged .53–.74 at 3 bits |
+| `geography_v2_llama31_8b_policy_{text,textsystem}_discovery_001_dense` | `geography_v2_llama31_8b_policy_*_discovery` | c2844c3 | Llama dense, discovery 2,039: text A .89, B .94, composed .42, staged .87; text+system composed **.58** (others equal), malformed 0 both. Rule fixed in advance (higher composed) selects text+system |
+| `geography_v2_llama31_8b_text_{wanda,awq}_001` (+ margins `geography_v2_llama31_8b_margins_001`, analyses) | `geography_v2_llama31_8b_text_*` | c2844c3 | **protocol deviation**: queue v picker read a wrong path and fell back to the text policy; kept as a secondary measurement, rerun with text+system in queue w. Dense composed .46 (median margin −.75), staged .88. Wanda matched: .7 +.07–.12, .6 +.15–.18, .5 +.15–.20 (8/9 CI > 0). AWQ 3-bit matched −.08 to −.13 (A drops .96→.81), 4-bit ≈ 0 |
+| `{lookup,add_directb}_llama31_8b_localization_r0{6,7}_composed{11,23}_001` | Llama curve / system configs, window 1 | c2844c3 | logit lens: dense composed final overtakes intermediate late (lookup L24, add L20); after pruning B/oracle reach the same final-layer win rate as dense, composed loses it in the last layers (lookup L32 .73→.57–.59, add .97→.80). Restoring any single layer recovers at most .27–.32 of the gap (lookup L3, L7; L4 harms), add ≤ .09; last layers 28–31 ≈ 0 |
 Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjusted model
 (|log-odds| 5–8 under quasi-separation, e.g. −5.4 where raw was 0); use the `_firth_` runs.
 
@@ -168,6 +171,10 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
     closed-book sets (+.06 to +.14, CIs above 0); none at keep .5 or 4 bits. Context-supplied
     tasks show +.15 to +.60 at milder compression, so the effect is 3–5x weaker for parametric
     facts. Revises observation 19 (raw contrasts understated it).
+
+21. **Llama localization matches Qwen: distributed damage, late failure of the composed readout.**
+    No single layer repairs composed; the pruned model still forms the final answer mid-network
+    for composed prompts but loses it in the last layers, while B and oracle do not.
 
 ## Open follow-ups
 

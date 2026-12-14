@@ -8,13 +8,11 @@ independent (strategy §Venues). Side, blocked time only: ICCV, `docs/projects/i
 
 ## Verified
 
-- Server env (2026-12-05): torch 2.6.0+cu124, transformers 5.26.0; 389 tests pass; GPU 0 BF16.
+- Server env (2026-12-05): torch 2.6.0+cu124, transformers 5.26.0; 400 tests pass; GPU 0 BF16.
 - New (2026-12-10): SparseGPT (`sparsegpt.py`), layer-band budget reallocation (`band_sparsities`),
   screen `pruner`/`layer_bands`; alias-set answers + blank policies; SOCRATES importer.
-- New generic tool: component-protected Wanda with per-matrix matched budgets and
-  random/layer-cost-matched controls, plus discovery-only answer-loss probes that select
-  components to protect, and a validation protected-composition screen
-  (`docs/protected_pruning.md`). None has run on a pretrained model.
+- Component-protected Wanda + discovery probes (`docs/protected_pruning.md`); alias-set margins
+  with shared-prompt KV scoring (`answer_margins.py`).
 
 ## Next task
 
@@ -32,7 +30,9 @@ only at keep .2 (+.24-.39 beyond margin); lookup_add breaks B first. Quantizatio
 AWQ, matched noise): composed far below staged. Llama-3.1-8B (2nd family): lookup curve
 keep .8 ~0, .7 +.15-.19, .6 +.33-.35 beyond margin; lookup_add (system-message policy) .7/.6
 +.42-.60. Closed-book 7B (alias-set margins): keep .4 Wanda and AWQ 3-bit +.06-.14 beyond margin in
-geography v2 and Celebrities (CIs > 0); keep .5 / 4-bit ~0. Weaker than context tasks. Test last.
+geography v2 and Celebrities (CIs > 0); keep .5 / 4-bit ~0. Weaker than context tasks. Llama
+localization: no single layer repairs; composed readout lost in last layers. Llama geography
+rerun with text+system policy (queue w; picker bug). Test last.
 
 ICCV side (Qwen2-VL-2B, exploratory): quantization (RTN/AWQ 3-bit) hurts binding, not controls, on
 synthetic and real images; pruning only on synthetic; matched noise not. `docs/projects/iccv2027.md`.
