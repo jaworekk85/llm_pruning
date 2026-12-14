@@ -98,3 +98,6 @@ def test_system_policy_adds_system_message_only_for_that_policy(tiny_loaded):
     assert "<system>" not in format_short_prompt("What is 2 plus 3?", tokenizer, "tokenizer_chat_v1")
     assert short_answer_protocol(tokenizer, "tokenizer_chat_system_v1")["parser"] == "strict_integer_v1"
     assert "system" not in short_answer_protocol(tokenizer, "tokenizer_chat_v1")
+    text = format_short_prompt("Capital of France?", tokenizer, "tokenizer_chat_text_system_v1")
+    assert text.startswith("<system>Give only the final answer.")
+    assert short_answer_protocol(tokenizer, "tokenizer_chat_text_system_v1")["parser"] == "alias_match_v1"

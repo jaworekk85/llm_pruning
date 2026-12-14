@@ -42,8 +42,10 @@ SHORT_POLICIES = {
     # Same as tokenizer_chat_v1 plus a system message, for models that explain despite the
     # user instruction (e.g. Llama-3.1 on addition). Choose per model on discovery only.
     "tokenizer_chat_system_v1": ("chat", INTEGER_INSTRUCTION, "strict_integer_v1"),
+    "tokenizer_chat_text_system_v1": ("chat", TEXT_INSTRUCTION, "alias_match_v1"),
 }
-SYSTEM_MESSAGES = {"tokenizer_chat_system_v1": "Give only the final answer. Do not explain or show work."}
+_SYSTEM = "Give only the final answer. Do not explain or show work."
+SYSTEM_MESSAGES = {"tokenizer_chat_system_v1": _SYSTEM, "tokenizer_chat_text_system_v1": _SYSTEM}
 
 
 def is_plain_policy(policy: str) -> bool:
