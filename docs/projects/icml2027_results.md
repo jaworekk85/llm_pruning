@@ -73,6 +73,9 @@ modes {composed, mixed} x seeds {11, 23, 37}; 4096 discovery tokens per calibrat
 | `celebrities_qwen7b_wanda_001` | `celebrities_qwen7b_wanda` | 8ee257b | closed-book, 5 country-property categories, validation 690, 3 seeds. Dense composed .63 / staged .70. Keep .5: raw +.01 to +.04 (CIs cover 0); **keep .4: composed .26–.27 vs staged .44–.47, raw +.12 to +.13, 3/3 CI > 0** (no margin run; dense composed below staged) |
 | `add_directb_llama31_8b_system_wanda_128_001` (+ margins `_system_margins_128_001`, analysis `_system_margin_analysis_128_001`) | `composition_add_directb_llama31_8b_system_wanda_128` | 523d499 | Llama, system policy. Dense A 1.0, B .72, composed .65, staged .72. **Keep .7/.6: composed .34–.44 vs staged .67–.88, raw +.25 to +.41, matched +.42 to +.60, 12/12 CI > 0.** Keep .5: B collapses (≤ .12), composed 0 |
 | `lookup_llama31_8b_wanda_curve_128_001` (+ analysis `lookup_llama31_8b_curve_margin_analysis_128_001`, chat margins) | `composition_lookup_llama31_8b_wanda_curve_128` | 523d499 | Llama dense curve, composed calib, 3 seeds. Matched composed − staged: keep .8 +.07 (2/3 CI cover 0); .7 +.15 to +.19; .6 +.33 to +.35 (composed .57–.58 vs staged .97–.98); .45 +.14 to +.25 (malformed .5+, collapse) |
+| `{geography_v2,celebrities}_qwen7b_margins_001` | `*_qwen7b_wanda` (alias-set margins) | ef52207 | dense closed-set margins (same-template answers + intermediate): composed median 3.7/3.9 vs weaker link 10.3/5.9 (geography/Celebrities); composed inside chain range .999/.997 → matching identifiable |
+| `{geography_v2,celebrities}_qwen7b_wanda_margin_analysis_001` | — | ef52207 | matched composed − staged: geography keep .5 +.04–.05 (CIs cover 0), **keep .4 +.07–.11 (3/3 CI > 0; adjusted log-odds CIs cover 0)**; Celebrities keep .5 +.02–.05 (cover 0), **keep .4 +.13–.14, adjusted +.82–1.0 (3/3 CI > 0)** |
+| `{geography_v2,celebrities}_qwen7b_{rtn,awq,noise}_001` (+ `_margin_analysis_001`) | `*_qwen7b_{rtn,awq,noise}` | ef52207 | 4/3-bit, group 128. 4-bit ≈ 0 everywhere. 3-bit matched: **AWQ geography +.06–.12, Celebrities +.06–.11 (6/6 CI > 0)**; RTN geography +.02 (cover 0), Celebrities +.07 (borderline); matched noise geography +.02–.08 (1/3 CI > 0), Celebrities +.04–.06 (cover 0). Composed .40–.48 vs staged .53–.74 at 3 bits |
 Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjusted model
 (|log-odds| 5–8 under quasi-separation, e.g. −5.4 where raw was 0); use the `_firth_` runs.
 
@@ -159,6 +162,12 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
     lose about the same (+.02–.04, CIs cover 0) at keep .5/.4. Celebrities country properties:
     no effect at .5, +.12–.13 at .4 (raw; no margin control yet). The effect may be specific to
     composing over context-supplied facts; a margin analysis on the closed-book runs is pending.
+
+20. **With margin matching, closed-book composition shows a smaller but real effect.** At keep .4
+    (Wanda) and AWQ 3-bit, composed loses more than the staged chain beyond dense margin in both
+    closed-book sets (+.06 to +.14, CIs above 0); none at keep .5 or 4 bits. Context-supplied
+    tasks show +.15 to +.60 at milder compression, so the effect is 3–5x weaker for parametric
+    facts. Revises observation 19 (raw contrasts understated it).
 
 ## Open follow-ups
 
