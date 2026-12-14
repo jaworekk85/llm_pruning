@@ -8,7 +8,7 @@ independent (strategy §Venues). Side, blocked time only: ICCV, `docs/projects/i
 
 ## Verified
 
-- Server env (2026-12-05): torch 2.6.0+cu124, transformers 5.26.0; 400 tests pass; GPU 0 BF16.
+- Server env (2026-12-05): torch 2.6.0+cu124, transformers 5.26.0; 399 tests pass; GPU 0 BF16.
 - New (2026-12-10): SparseGPT (`sparsegpt.py`), layer-band budget reallocation (`band_sparsities`),
   screen `pruner`/`layer_bands`; alias-set answers + blank policies; SOCRATES importer.
 - Component-protected Wanda + discovery probes (`docs/protected_pruning.md`); alias-set margins
