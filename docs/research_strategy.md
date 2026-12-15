@@ -35,6 +35,11 @@ Dates are from trackers/official pages on 2026-11-28; confirm on official CFPs.
 | IJCAI 2027 | Kyoto (Aug 7–13) + Hengqin | ~2027-01-04 (unofficial) | Broad AI; low acceptance rate, summary rejects. |
 | ICML 2027 | Rio (Jul 31–Aug 6) | abstract 01-14, paper 01-22 | Best topical fit; author would attend remotely. |
 
+Decision gate (agreed 2026-12-15): choose after the back-patching results (queue x). The author
+cannot attend ICML 2027 in person (ICML 2026 rule: no in-person author = proceedings only, no
+talk/poster); IJCAI Kyoto could be attended (combined with a Belle II shift at KEK). IJCAI 2027
+CFP not yet official (trackers: abstract ~01-04, paper ~01-11/15). Fallback after either: NeurIPS.
+
 The same paper cannot be under review at ICML and IJCAI at once (overlapping review
 periods). The author's IJCNN 2027 paper is a separate project in another repository. Choose
 the main venue at a gate after the dense baseline and first validation screen; if
