@@ -7,6 +7,7 @@ text, scored against alias sets (``alias_answers.alias_match``).
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import re
 import unicodedata
@@ -108,7 +109,9 @@ def encode_short_prompts(loaded, prompts: list[str], policy: str, *, reserve_tok
 
 
 @torch.inference_mode()
-def generate_short_answers(loaded, prompts, *, policy, batch_size=8, max_new_tokens=16):
+def generate_short_answers(loaded, prompts, *, policy, batch_size=8, max_new_tokens=16, batch_context=None):
+    """Greedy short answers. ``batch_context(start, stop)``, if given, returns a context manager
+    entered around generation of prompts[start:stop] (e.g. per-batch activation patches)."""
     if loaded.model.training:
         raise ValueError("Generation requires an eval model")
     if type(batch_size) is not int or batch_size < 1 or type(max_new_tokens) is not int or max_new_tokens < 1:
@@ -121,11 +124,14 @@ def generate_short_answers(loaded, prompts, *, policy, batch_size=8, max_new_tok
         pad = loaded.tokenizer.pad_token_id
         if pad is None:
             pad = loaded.tokenizer.eos_token_id
-        generated = loaded.model.generate(
-            **{k: v.to(loaded.device) for k, v in encoded.items()}, do_sample=False,
-            num_beams=1, num_return_sequences=1, max_new_tokens=max_new_tokens,
-            pad_token_id=pad, use_cache=True,
-        )
+        context = (batch_context(start, start + len(encoded["input_ids"])) if batch_context is not None
+                   else contextlib.nullcontext())
+        with context:
+            generated = loaded.model.generate(
+                **{k: v.to(loaded.device) for k, v in encoded.items()}, do_sample=False,
+                num_beams=1, num_return_sequences=1, max_new_tokens=max_new_tokens,
+                pad_token_id=pad, use_cache=True,
+            )
         texts = loaded.tokenizer.batch_decode(generated[:, width:], skip_special_tokens=True)
         if len(texts) != len(encoded["input_ids"]):
             raise ValueError("Generation returned an unexpected number of answers")

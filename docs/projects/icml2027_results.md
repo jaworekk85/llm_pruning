@@ -79,6 +79,7 @@ modes {composed, mixed} x seeds {11, 23, 37}; 4096 discovery tokens per calibrat
 | `geography_v2_llama31_8b_policy_{text,textsystem}_discovery_001_dense` | `geography_v2_llama31_8b_policy_*_discovery` | c2844c3 | Llama dense, discovery 2,039: text A .89, B .94, composed .42, staged .87; text+system composed **.58** (others equal), malformed 0 both. Rule fixed in advance (higher composed) selects text+system |
 | `geography_v2_llama31_8b_text_{wanda,awq}_001` (+ margins `geography_v2_llama31_8b_margins_001`, analyses) | `geography_v2_llama31_8b_text_*` | c2844c3 | **protocol deviation**: queue v picker read a wrong path and fell back to the text policy; kept as a secondary measurement, rerun with text+system in queue w. Dense composed .46 (median margin −.75), staged .88. Wanda matched: .7 +.07–.12, .6 +.15–.18, .5 +.15–.20 (8/9 CI > 0). AWQ 3-bit matched −.08 to −.13 (A drops .96→.81), 4-bit ≈ 0 |
 | `{lookup,add_directb}_llama31_8b_localization_r0{6,7}_composed{11,23}_001` | Llama curve / system configs, window 1 | c2844c3 | logit lens: dense composed final overtakes intermediate late (lookup L24, add L20); after pruning B/oracle reach the same final-layer win rate as dense, composed loses it in the last layers (lookup L32 .73→.57–.59, add .97→.80). Restoring any single layer recovers at most .27–.32 of the gap (lookup L3, L7; L4 harms), add ≤ .09; last layers 28–31 ≈ 0 |
+| `geography_v2_llama31_8b_textsystem_{wanda,awq}_001` (+ margins `geography_v2_llama31_8b_textsystem_margins_001`, analyses) | `geography_v2_llama31_8b_textsystem_*` | c2844c3 | **protocol policy** (queue w). Dense A .95, B .91, composed .61 (median margin 1.6), staged .88. Wanda keep .7/.6/.5: composed .55–.57/.52–.53/.37–.39 vs staged .84–.85/.79–.80/.68–.70; **matched −.02 to +.06, all 9 CIs cover 0**. AWQ 4-bit matched −.04 to −.06, 3-bit −.07 to +.02 (A drops .95 → .81). **No composition-specific damage** |
 Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjusted model
 (|log-odds| 5–8 under quasi-separation, e.g. −5.4 where raw was 0); use the `_firth_` runs.
 
@@ -175,6 +176,14 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
 21. **Llama localization matches Qwen: distributed damage, late failure of the composed readout.**
     No single layer repairs composed; the pruned model still forms the final answer mid-network
     for composed prompts but loses it in the last layers, while B and oracle do not.
+
+22. **Closed-book on Llama: no effect under the protocol policy.** With the system message
+    (selected on discovery) matched extra damage is ≈ 0 at keep .7–.5 and AWQ 3/4-bit. The text
+    policy (weaker dense composed .46) showed +.07–.20, so the closed-book result depends on the
+    prompt format and dense difficulty. Closed-book is a boundary condition, not the main claim.
+23. **Error types differ by family.** Lookup: 85–97% of composed errors output the intermediate
+    (both models, dense and pruned up to keep .6/.4): the second hop is not taken. lookup_add
+    (Llama): errors are other numbers, almost never the intermediate (≤ 1%) until B collapses.
 
 ## Open follow-ups
 

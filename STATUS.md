@@ -32,7 +32,7 @@ keep .8 ~0, .7 +.15-.19, .6 +.33-.35 beyond margin; lookup_add (system-message p
 +.42-.60. Closed-book 7B (alias-set margins): keep .4 Wanda and AWQ 3-bit +.06-.14 beyond margin in
 geography v2 and Celebrities (CIs > 0); keep .5 / 4-bit ~0. Weaker than context tasks. Llama
 localization: no single layer repairs; composed readout lost in last layers. Llama geography
-rerun with text+system policy (queue w; picker bug). Test last.
+(protocol policy): no composition-specific damage. Next: back-patching mechanism test. Test last.
 
 ICCV side (Qwen2-VL-2B, exploratory): quantization (RTN/AWQ 3-bit) hurts binding, not controls, on
 synthetic and real images; pruning only on synthetic; matched noise not. `docs/projects/iccv2027.md`.

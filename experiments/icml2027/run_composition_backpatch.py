@@ -1,0 +1,205 @@
+"""Does pruning make composition run out of depth? Back-patching test (exploratory).
+
+For one pruned condition of a composition screen config (calibration mode, seed, retained
+fraction), on the configured split's reference episodes, in the dense and in the pruned model:
+the last-position output of a later decoder layer ``source`` is written back as the output of
+an earlier layer ``target`` (``source - target`` in ``--gaps``), giving the remaining layers a
+second pass over the later representation (Biran et al., 2024). Composed, B and oracle prompts
+are regenerated under every patch.
+
+Hypothesis (depth): pruning delays the first hop, so the second hop runs out of layers.
+Prediction: back-patching recovers pruning-induced composed failures (dense correct, pruned
+wrong), more than it recovers the dense model's own failures, while B/oracle barely change.
+Control: the same patch taken from another episode (``--control-gap``), which injects a
+later-layer state without the episode's own partial computation. Pairs are swept on the same
+split as they are reported: a chosen pair must be frozen and confirmed on another split.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+for path in (REPO_ROOT, REPO_ROOT / "src"):
+    sys.path.insert(0, str(path))
+
+from experiments.icml2027.composition_config import CompositionConfig
+from experiments.icml2027.run_composition_screen import make_calibration, preflight
+from llm_pruning.layer_patching import decoder_layers, generate_backpatched, last_position_layer_outputs
+from llm_pruning.linked_tasks import decision
+from llm_pruning.models import load_model
+from llm_pruning.run_artifacts import RunArtifacts, file_fingerprint
+from llm_pruning.short_answers import generate_short_answers, short_answer_protocol
+from llm_pruning.wanda import WandaPruning
+
+VARIANTS = ("composed", "b", "oracle")
+FIELDS = ["model_state", "patch", "target", "source", "acc_composed", "acc_b", "acc_oracle",
+          "composed_fixed_of_failures", "composed_broken_of_correct", "composed_fixed_of_pruning_induced",
+          "composed_echo_intermediate", "failures", "pruning_induced"]
+
+
+def pairs(layers, gaps, stride):
+    return [(t, t + g) for g in gaps for t in range(0, layers, stride) if t + g < layers]
+
+
+def score(records, outputs):
+    rows = [decision(r, text) for r, text in zip(records, outputs, strict=True)]
+    correct = np.array([bool(row["correct"]) for row in rows])
+    echo = np.array([str(row["prediction"]) == str(r.metadata["gold_intermediate"]) and not row["correct"]
+                     for r, row in zip(records, rows, strict=True)])
+    return correct, echo
+
+
+def sweep_state(loaded, records, config, plan, *, batch_size, control_gap, induced=None):
+    """Baseline plus every planned patch; returns (rows, baseline correctness per variant)."""
+    prompts = [r.prompt for r in records]
+    kwargs = {"policy": config.prompt_policy, "batch_size": batch_size, "max_new_tokens": config.max_new_tokens}
+    variant = np.array([r.metadata["variant"] for r in records])
+    base, base_echo = score(records, generate_short_answers(loaded, prompts, **kwargs))
+    states = last_position_layer_outputs(loaded, prompts, policy=config.prompt_policy, batch_size=batch_size)
+    # Control permutation: each prompt takes the patch of the next episode of the same variant.
+    order = np.arange(len(records))
+    for v in VARIANTS:
+        idx = np.flatnonzero(variant == v)
+        order[idx] = np.roll(idx, -1)
+    composed = variant == "composed"
+    fail = composed & ~base
+
+    def row(patch, target, source, correct, echo):
+        out = {"patch": patch, "target": target, "source": source,
+               **{f"acc_{v}": round(float(correct[variant == v].mean()), 4) for v in VARIANTS},
+               "composed_fixed_of_failures": round(float(correct[fail].mean()), 4) if fail.any() else None,
+               "composed_broken_of_correct": round(float((~correct[composed & base]).mean()), 4),
+               "composed_echo_intermediate": round(float(echo[composed].mean()), 4),
+               "failures": int(fail.sum())}
+        if induced is not None:
+            mask = composed & induced
+            out["composed_fixed_of_pruning_induced"] = round(float(correct[mask].mean()), 4) if mask.any() else None
+            out["pruning_induced"] = int(mask.sum())
+        return out
+
+    rows = [row("none", None, None, base, base_echo)]
+    for target, source in plan:
+        for patch, source_order in (("own", None), ("other_episode", order)):
+            if patch == "other_episode" and source - target != control_gap:
+                continue
+            outputs = generate_backpatched(loaded, prompts, states, target=target, source=source,
+                                           source_order=source_order, **kwargs)
+            rows.append(row(patch, target, source, *score(records, outputs)))
+    return rows, base
+
+
+def run(config, experiment_name, *, mode, seed, retained, gaps, stride, control_gap, batch_size, results_root):
+    output = results_root / experiment_name
+    if output.exists():
+        raise FileExistsError(f"Result directory already exists: {output}")
+    if config.revision is None:
+        raise ValueError("Pin an immutable model revision")
+    if config.split == "test":
+        raise ValueError("Back-patching is exploratory; do not run it on the test split")
+    if not 0 < retained < 1 or not gaps or any(type(g) is not int or g < 1 for g in gaps) or stride < 1:
+        raise ValueError("retained in (0,1), positive integer gaps and stride required")
+    if control_gap not in gaps:
+        raise ValueError("control_gap must be one of the gaps")
+    selected, discovery = preflight(config)
+    episodes = {k: e for k, e in selected.items() if e["a"].metadata.get("case_role", "reference") == "reference"}
+    records = [e[v] for _, e in sorted(episodes.items()) for v in VARIANTS]
+    settings = {**config.to_dict(), "backpatch": {"mode": mode, "seed": seed, "retained": retained, "gaps": gaps,
+                                                  "stride": stride, "control_gap": control_gap,
+                                                  "generation_batch_size": batch_size, "episodes": len(episodes)}}
+    with RunArtifacts(output, REPO_ROOT, settings, run_kind="composition_backpatch",
+                      dataset=file_fingerprint(config.dataset_path),
+                      calibration_dataset=(file_fingerprint(config.calibration_dataset_path)
+                                           if config.calibration_dataset_path else None),
+                      model={"identifier": config.model_name, "requested_revision": config.revision}) as run_:
+        torch.manual_seed(config.seed)
+        loaded = load_model(config.model_name, device=config.device, dtype=config.dtype, revision=config.revision,
+                            local_files_only=config.local_files_only)
+        run_.manifest["model"].update(resolved_revision=getattr(loaded.model.config, "_commit_hash", None))
+        run_.manifest["prompt_protocol"] = short_answer_protocol(loaded.tokenizer, config.prompt_policy)
+        plan = pairs(len(decoder_layers(loaded.model)), gaps, stride)
+        batches, ledger = make_calibration(loaded, discovery, config, mode, seed)
+        run_.write_json("calibration.json", ledger)
+        started = time.perf_counter()
+        common = {"batch_size": batch_size, "control_gap": control_gap}
+        dense_rows, dense_base = sweep_state(loaded, records, config, plan, **common)
+        with WandaPruning(loaded.model) as pruning:
+            report = pruning.apply(batches, 1 - retained)
+            composed = np.array([r.metadata["variant"] == "composed" for r in records])
+            pruned_rows, _ = sweep_state(loaded, records, config, plan, induced=dense_base, **common)
+            run_.write_json("pruning_report.json", report)
+        seconds = round(time.perf_counter() - started, 1)
+        rows = [{"model_state": "dense", **r} for r in dense_rows] + [{"model_state": "pruned", **r} for r in pruned_rows]
+        with (output / "backpatch.csv").open("x", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=FIELDS)
+            writer.writeheader()
+            writer.writerows(rows)
+        lines = summary_lines(config, episodes, mode, seed, retained, seconds, dense_rows, pruned_rows, control_gap)
+        run_.complete(lines, record_count=len(rows), pairs=len(plan), seconds=seconds,
+                      pruning_induced=int((composed & dense_base).sum()))
+    return output
+
+
+def summary_lines(config, episodes, mode, seed, retained, seconds, dense_rows, pruned_rows, control_gap):
+    def fmt(value):
+        return "-" if value is None else f"{value:.2f}"
+
+    lines = ["# Composition back-patching (exploratory, one condition)", "", "Status: complete.",
+             f"Condition: {mode} seed {seed} retained {retained}; {len(episodes)} reference episodes ({config.split}); "
+             f"{seconds} s. Pairs swept and reported on the same split.", ""]
+    for name, rows in (("dense", dense_rows), ("pruned", pruned_rows)):
+        base = rows[0]
+        own = [r for r in rows if r["patch"] == "own"]
+        best = sorted(own, key=lambda r: -r["acc_composed"])[:5]
+        control = [r for r in rows if r["patch"] == "other_episode"]
+        same_gap = [r for r in own if r["source"] - r["target"] == control_gap]
+        lines += [f"**{name}**: no patch composed {base['acc_composed']:.2f}, B {base['acc_b']:.2f}, oracle "
+                  f"{base['acc_oracle']:.2f}; composed failures {base['failures']}"
+                  + (f", pruning-induced {base.get('pruning_induced')}" if name == "pruned" else "")
+                  + f"; echo intermediate {base['composed_echo_intermediate']:.2f}.",
+                  f"Gap {control_gap}, mean over targets: own composed {np.mean([r['acc_composed'] for r in same_gap]):.2f} "
+                  f"vs other-episode {np.mean([r['acc_composed'] for r in control]):.2f}.",
+                  "", "| target→source | composed | B | oracle | fixed/failures | fixed/pruning-induced | broken | echo |",
+                  "|---|---|---|---|---|---|---|---|"]
+        lines += [f"| {r['target']}→{r['source']} | {r['acc_composed']:.2f} | {r['acc_b']:.2f} | {r['acc_oracle']:.2f} | "
+                  f"{fmt(r['composed_fixed_of_failures'])} | {fmt(r.get('composed_fixed_of_pruning_induced'))} | "
+                  f"{r['composed_broken_of_correct']:.2f} | {r['composed_echo_intermediate']:.2f} |" for r in best]
+        lines.append("")
+    lines.append("Full grid: backpatch.csv. Descriptive; best pairs are selected on this split.")
+    return lines
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--experiment-name", required=True)
+    parser.add_argument("--mode", choices=("composed", "mixed"), default="composed")
+    parser.add_argument("--seed", type=int, default=11)
+    parser.add_argument("--retained", type=float, default=0.4)
+    parser.add_argument("--gaps", type=int, nargs="+", default=[2, 4, 6, 8])
+    parser.add_argument("--stride", type=int, default=2)
+    parser.add_argument("--control-gap", type=int, default=4)
+    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--results-root", type=Path, default=REPO_ROOT / "results")
+    parser.add_argument("--validate-only", action="store_true")
+    args = parser.parse_args()
+    config = CompositionConfig.load(args.config)
+    if args.validate_only:
+        selected, _ = preflight(config)
+        refs = sum(e["a"].metadata.get("case_role", "reference") == "reference" for e in selected.values())
+        print(f"Valid: {refs} reference episodes ({config.split}); variants {VARIANTS}; no model loaded.")
+        return
+    output = run(config, args.experiment_name, mode=args.mode, seed=args.seed, retained=args.retained,
+                 gaps=args.gaps, stride=args.stride, control_gap=args.control_gap, batch_size=args.batch_size,
+                 results_root=args.results_root)
+    print((output / "summary.md").read_text(encoding="utf-8"), end="")
+
+
+if __name__ == "__main__":
+    main()
