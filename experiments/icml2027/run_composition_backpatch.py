@@ -56,7 +56,8 @@ def score(records, outputs):
     return correct, echo
 
 
-def sweep_state(loaded, records, config, plan, *, batch_size, control_gap, induced=None):
+def sweep_state(loaded, records, config, plan, *, batch_size, control_gap, dense_correct=None, per_episode=None,
+                state="dense"):
     """Baseline plus every planned patch; returns (rows, baseline correctness per variant)."""
     prompts = [r.prompt for r in records]
     kwargs = {"policy": config.prompt_policy, "batch_size": batch_size, "max_new_tokens": config.max_new_tokens}
@@ -70,6 +71,7 @@ def sweep_state(loaded, records, config, plan, *, batch_size, control_gap, induc
         order[idx] = np.roll(idx, -1)
     composed = variant == "composed"
     fail = composed & ~base
+    induced = None if dense_correct is None else dense_correct & ~base
 
     def row(patch, target, source, correct, echo):
         out = {"patch": patch, "target": target, "source": source,
@@ -84,18 +86,28 @@ def sweep_state(loaded, records, config, plan, *, batch_size, control_gap, induc
             out["pruning_induced"] = int(mask.sum())
         return out
 
+    def keep(patch, target, source, correct):
+        if per_episode is not None:
+            per_episode.extend({"model_state": state, "patch": patch, "target": target, "source": source,
+                                "record_id": r.id, "variant": r.metadata["variant"], "correct": bool(c)}
+                               for r, c in zip(records, correct, strict=True))
+
     rows = [row("none", None, None, base, base_echo)]
+    keep("none", None, None, base)
     for target, source in plan:
         for patch, source_order in (("own", None), ("other_episode", order)):
-            if patch == "other_episode" and source - target != control_gap:
+            if patch == "other_episode" and control_gap is not None and source - target != control_gap:
                 continue
             outputs = generate_backpatched(loaded, prompts, states, target=target, source=source,
                                            source_order=source_order, **kwargs)
-            rows.append(row(patch, target, source, *score(records, outputs)))
+            correct, echo = score(records, outputs)
+            rows.append(row(patch, target, source, correct, echo))
+            keep(patch, target, source, correct)
     return rows, base
 
 
-def run(config, experiment_name, *, mode, seed, retained, gaps, stride, control_gap, batch_size, results_root):
+def run(config, experiment_name, *, mode, seed, retained, gaps, stride, control_gap, batch_size, results_root,
+        fixed_pairs=None):
     output = results_root / experiment_name
     if output.exists():
         raise FileExistsError(f"Result directory already exists: {output}")
@@ -105,12 +117,15 @@ def run(config, experiment_name, *, mode, seed, retained, gaps, stride, control_
         raise ValueError("Back-patching is exploratory; do not run it on the test split")
     if not 0 < retained < 1 or not gaps or any(type(g) is not int or g < 1 for g in gaps) or stride < 1:
         raise ValueError("retained in (0,1), positive integer gaps and stride required")
-    if control_gap not in gaps:
+    if fixed_pairs is not None:
+        control_gap = None  # frozen pairs: other-episode control for every pair
+    elif control_gap not in gaps:
         raise ValueError("control_gap must be one of the gaps")
     selected, discovery = preflight(config)
     episodes = {k: e for k, e in selected.items() if e["a"].metadata.get("case_role", "reference") == "reference"}
     records = [e[v] for _, e in sorted(episodes.items()) for v in VARIANTS]
     settings = {**config.to_dict(), "backpatch": {"mode": mode, "seed": seed, "retained": retained, "gaps": gaps,
+                                                  "fixed_pairs": fixed_pairs,
                                                   "stride": stride, "control_gap": control_gap,
                                                   "generation_batch_size": batch_size, "episodes": len(episodes)}}
     with RunArtifacts(output, REPO_ROOT, settings, run_kind="composition_backpatch",
@@ -123,16 +138,21 @@ def run(config, experiment_name, *, mode, seed, retained, gaps, stride, control_
                             local_files_only=config.local_files_only)
         run_.manifest["model"].update(resolved_revision=getattr(loaded.model.config, "_commit_hash", None))
         run_.manifest["prompt_protocol"] = short_answer_protocol(loaded.tokenizer, config.prompt_policy)
-        plan = pairs(len(decoder_layers(loaded.model)), gaps, stride)
+        layers = len(decoder_layers(loaded.model))
+        plan = pairs(layers, gaps, stride) if fixed_pairs is None else list(fixed_pairs)
+        if any(not 0 <= t < src < layers for t, src in plan):
+            raise ValueError("Each pair needs 0 <= target < source < layers")
         batches, ledger = make_calibration(loaded, discovery, config, mode, seed)
         run_.write_json("calibration.json", ledger)
         started = time.perf_counter()
-        common = {"batch_size": batch_size, "control_gap": control_gap}
+        per_episode = []
+        common = {"batch_size": batch_size, "control_gap": control_gap, "per_episode": per_episode}
         dense_rows, dense_base = sweep_state(loaded, records, config, plan, **common)
         with WandaPruning(loaded.model) as pruning:
             report = pruning.apply(batches, 1 - retained)
             composed = np.array([r.metadata["variant"] == "composed" for r in records])
-            pruned_rows, _ = sweep_state(loaded, records, config, plan, induced=dense_base, **common)
+            pruned_rows, pruned_base = sweep_state(loaded, records, config, plan, dense_correct=dense_base,
+                                                   state="pruned", **common)
             run_.write_json("pruning_report.json", report)
         seconds = round(time.perf_counter() - started, 1)
         rows = [{"model_state": "dense", **r} for r in dense_rows] + [{"model_state": "pruned", **r} for r in pruned_rows]
@@ -140,9 +160,13 @@ def run(config, experiment_name, *, mode, seed, retained, gaps, stride, control_
             writer = csv.DictWriter(handle, fieldnames=FIELDS)
             writer.writeheader()
             writer.writerows(rows)
+        with (output / "episodes.csv").open("x", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(per_episode[0]))
+            writer.writeheader()
+            writer.writerows(per_episode)
         lines = summary_lines(config, episodes, mode, seed, retained, seconds, dense_rows, pruned_rows, control_gap)
         run_.complete(lines, record_count=len(rows), pairs=len(plan), seconds=seconds,
-                      pruning_induced=int((composed & dense_base).sum()))
+                      pruning_induced=int((composed & dense_base & ~pruned_base).sum()))
     return output
 
 
@@ -158,12 +182,12 @@ def summary_lines(config, episodes, mode, seed, retained, seconds, dense_rows, p
         own = [r for r in rows if r["patch"] == "own"]
         best = sorted(own, key=lambda r: -r["acc_composed"])[:5]
         control = [r for r in rows if r["patch"] == "other_episode"]
-        same_gap = [r for r in own if r["source"] - r["target"] == control_gap]
+        same_gap = [r for r in own if control_gap is None or r["source"] - r["target"] == control_gap]
         lines += [f"**{name}**: no patch composed {base['acc_composed']:.2f}, B {base['acc_b']:.2f}, oracle "
                   f"{base['acc_oracle']:.2f}; composed failures {base['failures']}"
                   + (f", pruning-induced {base.get('pruning_induced')}" if name == "pruned" else "")
                   + f"; echo intermediate {base['composed_echo_intermediate']:.2f}.",
-                  f"Gap {control_gap}, mean over targets: own composed {np.mean([r['acc_composed'] for r in same_gap]):.2f} "
+                  f"Gap {control_gap or 'all frozen'}, mean over pairs: own composed {np.mean([r['acc_composed'] for r in same_gap]):.2f} "
                   f"vs other-episode {np.mean([r['acc_composed'] for r in control]):.2f}.",
                   "", "| target→source | composed | B | oracle | fixed/failures | fixed/pruning-induced | broken | echo |",
                   "|---|---|---|---|---|---|---|---|"]
@@ -186,6 +210,8 @@ def main():
     parser.add_argument("--stride", type=int, default=2)
     parser.add_argument("--control-gap", type=int, default=4)
     parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--pairs", nargs="+", default=None, metavar="T:S",
+                        help="Frozen target:source pairs (confirmation) instead of the gap sweep.")
     parser.add_argument("--results-root", type=Path, default=REPO_ROOT / "results")
     parser.add_argument("--validate-only", action="store_true")
     args = parser.parse_args()
@@ -197,7 +223,8 @@ def main():
         return
     output = run(config, args.experiment_name, mode=args.mode, seed=args.seed, retained=args.retained,
                  gaps=args.gaps, stride=args.stride, control_gap=args.control_gap, batch_size=args.batch_size,
-                 results_root=args.results_root)
+                 results_root=args.results_root,
+                 fixed_pairs=None if args.pairs is None else [tuple(map(int, p.split(":"))) for p in args.pairs])
     print((output / "summary.md").read_text(encoding="utf-8"), end="")
 
 

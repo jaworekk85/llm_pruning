@@ -68,6 +68,16 @@ def test_backpatch_script_runs_on_tiny_model_and_restores(tmp_path, deep_loaded)
     assert {r["model_state"] for r in rows} == {"dense", "pruned"}
     assert json.loads((output / "manifest.json").read_text())["status"] == "complete"
     assert all(torch.equal(p, original[n]) for n, p in deep_loaded.model.named_parameters())
+    with (output / "episodes.csv").open(newline="") as handle:
+        episodes = list(csv.DictReader(handle))
+    assert len(episodes) == len(rows) * len({e["record_id"] for e in episodes})
+    with patch("experiments.icml2027.run_composition_backpatch.load_model", return_value=deep_loaded):
+        frozen = run(config, "bp_frozen", mode="composed", seed=7, retained=.5, gaps=[1], stride=1, control_gap=1,
+                     batch_size=4, results_root=tmp_path / "r", fixed_pairs=[(0, 3)])
+    with (frozen / "backpatch.csv").open(newline="") as handle:
+        frozen_rows = list(csv.DictReader(handle))
+    assert [(r["patch"], r["target"], r["source"]) for r in frozen_rows if r["model_state"] == "pruned"] == [
+        ("none", "", ""), ("own", "0", "3"), ("other_episode", "0", "3")]
     with pytest.raises(ValueError):
         run(replace(config, split="test"), "bp2", mode="composed", seed=7, retained=.5, gaps=[1], stride=1,
             control_gap=1, batch_size=4, results_root=tmp_path / "r")
