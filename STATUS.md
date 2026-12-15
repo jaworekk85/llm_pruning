@@ -34,7 +34,6 @@ geography v2 and Celebrities (CIs > 0); keep .5 / 4-bit ~0. Weaker than context 
 localization: no single layer repairs; composed readout lost in last layers. Llama geography
 (protocol policy): no effect. Back-patching (extra depth): pruned lookup_add composed .38 -> .95,
 lookup fixes .28-.52 of failures; frozen-pair confirmation running (queue y). Test last.
-
 ICCV side (Qwen2-VL-2B, exploratory): quantization (RTN/AWQ 3-bit) hurts binding, not controls, on
 synthetic and real images; pruning only on synthetic; matched noise not. `docs/projects/iccv2027.md`.
 Limits: exploratory uncertainty/point flags; context use ≠ factual storage;
