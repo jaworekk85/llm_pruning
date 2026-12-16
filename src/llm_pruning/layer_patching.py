@@ -95,10 +95,21 @@ def generate_backpatched(loaded, prompts, layer_outputs, *, target, source, poli
     order = list(range(len(prompts))) if source_order is None else list(source_order)
     if sorted(order) != list(range(len(prompts))):
         raise ValueError("source_order must be a permutation of prompt indices")
-    vectors = layer_outputs[order, source]
+    return generate_patched(loaded, prompts, target, layer_outputs[order, source], policy=policy,
+                            batch_size=batch_size, max_new_tokens=max_new_tokens)
+
+
+def generate_patched(loaded, prompts, layer, vectors, *, policy, batch_size=8, max_new_tokens=16):
+    """Greedy answers with layer ``layer``'s last-position output set to ``vectors`` [prompt, hidden]
+    (one row per prompt; a single row [hidden] is broadcast to every prompt)."""
+    vectors = torch.as_tensor(vectors)
+    if vectors.dim() == 1:
+        vectors = vectors.expand(len(prompts), -1)
+    if vectors.dim() != 2 or vectors.shape[0] != len(prompts):
+        raise ValueError("One patch vector per prompt (or a single shared vector) required")
 
     def context(start, stop):
-        return last_position_patch(loaded.model, target, vectors[start:stop])
+        return last_position_patch(loaded.model, layer, vectors[start:stop])
 
     return generate_short_answers(loaded, prompts, policy=policy, batch_size=batch_size,
                                   max_new_tokens=max_new_tokens, batch_context=context)

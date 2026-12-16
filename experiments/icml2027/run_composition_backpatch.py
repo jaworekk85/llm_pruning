@@ -31,7 +31,8 @@ for path in (REPO_ROOT, REPO_ROOT / "src"):
 
 from experiments.icml2027.composition_config import CompositionConfig
 from experiments.icml2027.run_composition_screen import make_calibration, preflight
-from llm_pruning.layer_patching import decoder_layers, generate_backpatched, last_position_layer_outputs
+from llm_pruning.layer_patching import (decoder_layers, generate_backpatched, generate_patched,
+                                        last_position_layer_outputs)
 from llm_pruning.linked_tasks import decision
 from llm_pruning.models import load_model
 from llm_pruning.run_artifacts import RunArtifacts, file_fingerprint
@@ -57,7 +58,7 @@ def score(records, outputs):
 
 
 def sweep_state(loaded, records, config, plan, *, batch_size, control_gap, dense_correct=None, per_episode=None,
-                state="dense"):
+                state="dense", controls=False, foreign=None):
     """Baseline plus every planned patch; returns (rows, baseline correctness per variant)."""
     prompts = [r.prompt for r in records]
     kwargs = {"policy": config.prompt_policy, "batch_size": batch_size, "max_new_tokens": config.max_new_tokens}
@@ -103,11 +104,37 @@ def sweep_state(loaded, records, config, plan, *, batch_size, control_gap, dense
             correct, echo = score(records, outputs)
             rows.append(row(patch, target, source, correct, echo))
             keep(patch, target, source, correct)
+        if not controls:
+            continue
+        # Mechanism controls (frozen pairs): which property of the patch matters?
+        b_index = {r.metadata["episode_id"]: i for i, r in enumerate(records) if r.metadata["variant"] == "b"}
+        same_episode_b = [b_index[r.metadata["episode_id"]] for r in records]
+        means = {v: states[variant == v, source].mean(0) for v in VARIANTS}
+        options = {
+            "mean_state": torch.stack([means[v] for v in variant]),        # one shared vector per variant
+            "other_episode_same_layer": states[order, target],              # no extra depth
+            "same_episode_b_prompt": states[same_episode_b, source],        # single-hop prompt, same facts
+        }
+        if foreign is not None:
+            options["foreign_task_mean"] = foreign[:, source].mean(0)       # another task family
+        for patch, vectors in options.items():
+            outputs = generate_patched(loaded, prompts, target, vectors, **kwargs)
+            correct, echo = score(records, outputs)
+            rows.append(row(patch, target, source, correct, echo))
+            keep(patch, target, source, correct)
     return rows, base
 
 
+def foreign_states(loaded, foreign_config, batch_size):
+    """Last-position layer outputs of another task family's composed prompts (its own prompt policy)."""
+    selected, _ = preflight(foreign_config)
+    prompts = [e["composed"].prompt for _, e in sorted(selected.items())
+               if e["a"].metadata.get("case_role", "reference") == "reference"]
+    return last_position_layer_outputs(loaded, prompts, policy=foreign_config.prompt_policy, batch_size=batch_size)
+
+
 def run(config, experiment_name, *, mode, seed, retained, gaps, stride, control_gap, batch_size, results_root,
-        fixed_pairs=None):
+        fixed_pairs=None, foreign_config=None):
     output = results_root / experiment_name
     if output.exists():
         raise FileExistsError(f"Result directory already exists: {output}")
@@ -126,6 +153,8 @@ def run(config, experiment_name, *, mode, seed, retained, gaps, stride, control_
     records = [e[v] for _, e in sorted(episodes.items()) for v in VARIANTS]
     settings = {**config.to_dict(), "backpatch": {"mode": mode, "seed": seed, "retained": retained, "gaps": gaps,
                                                   "fixed_pairs": fixed_pairs,
+                                                  "foreign_config": None if foreign_config is None else
+                                                  foreign_config.to_dict(),
                                                   "stride": stride, "control_gap": control_gap,
                                                   "generation_batch_size": batch_size, "episodes": len(episodes)}}
     with RunArtifacts(output, REPO_ROOT, settings, run_kind="composition_backpatch",
@@ -147,12 +176,18 @@ def run(config, experiment_name, *, mode, seed, retained, gaps, stride, control_
         started = time.perf_counter()
         per_episode = []
         common = {"batch_size": batch_size, "control_gap": control_gap, "per_episode": per_episode}
-        dense_rows, dense_base = sweep_state(loaded, records, config, plan, **common)
+        controls = fixed_pairs is not None
+        if foreign_config is not None and not controls:
+            raise ValueError("foreign_config requires frozen pairs")
+        foreign = foreign_states(loaded, foreign_config, batch_size) if foreign_config is not None else None
+        common.update(controls=controls)
+        dense_rows, dense_base = sweep_state(loaded, records, config, plan, foreign=foreign, **common)
         with WandaPruning(loaded.model) as pruning:
             report = pruning.apply(batches, 1 - retained)
             composed = np.array([r.metadata["variant"] == "composed" for r in records])
+            pruned_foreign = foreign_states(loaded, foreign_config, batch_size) if foreign_config is not None else None
             pruned_rows, pruned_base = sweep_state(loaded, records, config, plan, dense_correct=dense_base,
-                                                   state="pruned", **common)
+                                                   state="pruned", foreign=pruned_foreign, **common)
             run_.write_json("pruning_report.json", report)
         seconds = round(time.perf_counter() - started, 1)
         rows = [{"model_state": "dense", **r} for r in dense_rows] + [{"model_state": "pruned", **r} for r in pruned_rows]
@@ -180,7 +215,8 @@ def summary_lines(config, episodes, mode, seed, retained, seconds, dense_rows, p
     for name, rows in (("dense", dense_rows), ("pruned", pruned_rows)):
         base = rows[0]
         own = [r for r in rows if r["patch"] == "own"]
-        best = sorted(own, key=lambda r: -r["acc_composed"])[:5]
+        best = sorted(own, key=lambda r: -r["acc_composed"])[:5] + [r for r in rows if r["patch"] not in
+                                                                    ("none", "own", "other_episode")]
         control = [r for r in rows if r["patch"] == "other_episode"]
         same_gap = [r for r in own if control_gap is None or r["source"] - r["target"] == control_gap]
         lines += [f"**{name}**: no patch composed {base['acc_composed']:.2f}, B {base['acc_b']:.2f}, oracle "
@@ -189,9 +225,9 @@ def summary_lines(config, episodes, mode, seed, retained, seconds, dense_rows, p
                   + f"; echo intermediate {base['composed_echo_intermediate']:.2f}.",
                   f"Gap {control_gap or 'all frozen'}, mean over pairs: own composed {np.mean([r['acc_composed'] for r in same_gap]):.2f} "
                   f"vs other-episode {np.mean([r['acc_composed'] for r in control]):.2f}.",
-                  "", "| target→source | composed | B | oracle | fixed/failures | fixed/pruning-induced | broken | echo |",
+                  "", "| target→source (patch) | composed | B | oracle | fixed/failures | fixed/pruning-induced | broken | echo |",
                   "|---|---|---|---|---|---|---|---|"]
-        lines += [f"| {r['target']}→{r['source']} | {r['acc_composed']:.2f} | {r['acc_b']:.2f} | {r['acc_oracle']:.2f} | "
+        lines += [f"| {r['target']}→{r['source']} ({r['patch']}) | {r['acc_composed']:.2f} | {r['acc_b']:.2f} | {r['acc_oracle']:.2f} | "
                   f"{fmt(r['composed_fixed_of_failures'])} | {fmt(r.get('composed_fixed_of_pruning_induced'))} | "
                   f"{r['composed_broken_of_correct']:.2f} | {r['composed_echo_intermediate']:.2f} |" for r in best]
         lines.append("")
@@ -212,11 +248,15 @@ def main():
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--pairs", nargs="+", default=None, metavar="T:S",
                         help="Frozen target:source pairs (confirmation) instead of the gap sweep.")
+    parser.add_argument("--foreign-config", type=Path, default=None,
+                        help="Another task family's config: its mean composed state is a control patch.")
     parser.add_argument("--results-root", type=Path, default=REPO_ROOT / "results")
     parser.add_argument("--validate-only", action="store_true")
     args = parser.parse_args()
     config = CompositionConfig.load(args.config)
     if args.validate_only:
+        if args.foreign_config is not None:
+            preflight(CompositionConfig.load(args.foreign_config))
         selected, _ = preflight(config)
         refs = sum(e["a"].metadata.get("case_role", "reference") == "reference" for e in selected.values())
         print(f"Valid: {refs} reference episodes ({config.split}); variants {VARIANTS}; no model loaded.")
@@ -224,7 +264,8 @@ def main():
     output = run(config, args.experiment_name, mode=args.mode, seed=args.seed, retained=args.retained,
                  gaps=args.gaps, stride=args.stride, control_gap=args.control_gap, batch_size=args.batch_size,
                  results_root=args.results_root,
-                 fixed_pairs=None if args.pairs is None else [tuple(map(int, p.split(":"))) for p in args.pairs])
+                 fixed_pairs=None if args.pairs is None else [tuple(map(int, p.split(":"))) for p in args.pairs],
+                 foreign_config=None if args.foreign_config is None else CompositionConfig.load(args.foreign_config))
     print((output / "summary.md").read_text(encoding="utf-8"), end="")
 
 
