@@ -80,7 +80,8 @@ modes {composed, mixed} x seeds {11, 23, 37}; 4096 discovery tokens per calibrat
 | `geography_v2_llama31_8b_text_{wanda,awq}_001` (+ margins `geography_v2_llama31_8b_margins_001`, analyses) | `geography_v2_llama31_8b_text_*` | c2844c3 | **protocol deviation**: queue v picker read a wrong path and fell back to the text policy; kept as a secondary measurement, rerun with text+system in queue w. Dense composed .46 (median margin −.75), staged .88. Wanda matched: .7 +.07–.12, .6 +.15–.18, .5 +.15–.20 (8/9 CI > 0). AWQ 3-bit matched −.08 to −.13 (A drops .96→.81), 4-bit ≈ 0 |
 | `{lookup,add_directb}_llama31_8b_localization_r0{6,7}_composed{11,23}_001` | Llama curve / system configs, window 1 | c2844c3 | logit lens: dense composed final overtakes intermediate late (lookup L24, add L20); after pruning B/oracle reach the same final-layer win rate as dense, composed loses it in the last layers (lookup L32 .73→.57–.59, add .97→.80). Restoring any single layer recovers at most .27–.32 of the gap (lookup L3, L7; L4 harms), add ≤ .09; last layers 28–31 ≈ 0 |
 | `geography_v2_llama31_8b_textsystem_{wanda,awq}_001` (+ margins `geography_v2_llama31_8b_textsystem_margins_001`, analyses) | `geography_v2_llama31_8b_textsystem_*` | c2844c3 | **protocol policy** (queue w). Dense A .95, B .91, composed .61 (median margin 1.6), staged .88. Wanda keep .7/.6/.5: composed .55–.57/.52–.53/.37–.39 vs staged .84–.85/.79–.80/.68–.70; **matched −.02 to +.06, all 9 CIs cover 0**. AWQ 4-bit matched −.04 to −.06, 3-bit −.07 to +.02 (A drops .95 → .81). **No composition-specific damage** |
-| `{lookup_llama31_8b,lookup_qwen7b,add_directb_llama31_8b}_backpatch_r0{6,4,7}_composed11_001` | Llama curve / Qwen harsh / Llama system configs | e520119 | back-patching (last-position output of layer s written into layer t, gaps 2–8, stride 2; other-episode control at gap 4), validation, pairs swept on this split. **Llama lookup keep .6**: best pruned 6→14 composed .59 → .70 (fixes .28 of failures), dense best .73 → .82 (fixes .32): helps dense and pruned alike. **Qwen lookup keep .4**: pruned 14→20 .74 → .86 (fixes .52), dense at ceiling (.96). **Llama lookup_add keep .7**: 10→16 pruned composed .38 → .95 (fixes .95), B .84 → .86, oracle .79 → .99; dense .66 → .95, B .73 → .88. Other-episode control lowers composed everywhere (episode-specific). Mean over targets at gap 4 ≈ unpatched (only some pairs help). Bug: column `fixed/pruning-induced` counted all dense-correct cases; fixed in the script (per-episode `episodes.csv`) |
+| `{lookup_llama31_8b,lookup_qwen7b,add_directb_llama31_8b}_backpatch_r0{6,4,7}_composed11_001` | Llama curve / Qwen harsh / Llama system configs | e520119 | back-patching (last-position output of layer s written into layer t, gaps 2–8, stride 2; other-episode control at gap 4), validation, pairs swept on this split. **Llama lookup keep .6**: best pruned 6→14 composed .59 → .70 (fixes .28 of failures), dense best .73 → .82 (fixes .32): helps dense and pruned alike. **Qwen lookup keep .4**: pruned 14→20 .74 → .86 (fixes .52), dense at ceiling (.96). **Llama lookup_add keep .7**: 10→16 pruned composed .38 → .95 (fixes .95), B .84 → .86, oracle .79 → .99; dense .66 → .95, B .73 → .88. Other-episode control at gap 4 is lower only on average over all targets; at the selected pairs it is about as good (see frozen runs). Mean over targets at gap 4 ≈ unpatched (only some pairs help). Bug: column `fixed/pruning-induced` counted all dense-correct cases; fixed in the script (per-episode `episodes.csv`) |
+| `*_backpatch_frozen_r0{6,4,7}_{validation_s23,validation_s37,discovery_s11}_001` (queue y; dir names for s37/discovery got prefixed by the previous run name: `run()` overwrote `$tag`) | frozen pairs from queue x | fe1a22e | **Repair replicates** on new masks and on discovery: lookup_add 10→16 pruned composed .41–.45 → .95–.96 (fixes 93–100% of pruning-induced failures), dense .54–.66 → .87–.95; Qwen lookup 14→20 .75–.80 → .86–.88 (fixes .42–.53); Llama lookup .56–.65 → .68–.73 (fixes .41–.54). **But the other-episode control works almost as well** (lookup_add .90–.93, Qwen .88–.91, Llama lookup equal): the repair is not episode-specific, so it does not show that the episode's own second hop runs out of depth |
 Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjusted model
 (|log-odds| 5–8 under quasi-separation, e.g. −5.4 where raw was 0); use the `_firth_` runs.
 
@@ -186,11 +187,14 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
     (both models, dense and pruned up to keep .6/.4): the second hop is not taken. lookup_add
     (Llama): errors are other numbers, almost never the intermediate (≤ 1%) until B collapses.
 
-24. **Extra depth repairs pruned composition, strongly on lookup_add.** Writing a later layer's
-    last-position state back into an earlier one (mid-network, e.g. 10→16 in Llama) restores
-    pruned lookup_add composed from .38 to .95 while B barely moves; on lookup it fixes .28–.52
-    of composed failures but helps the dense Llama about as much. Pairs were selected on the
-    reported split: frozen-pair confirmation on new masks and discovery running (queue y).
+24. **A later-layer state at the last position repairs pruned composition, but generically.**
+    Writing a mid-network later-layer last-position state into an earlier layer (Llama add 10→16,
+    Qwen lookup 14→20) restores most pruning-induced composed failures, replicated on new masks
+    and on discovery, with B nearly unchanged. The same patch taken from another episode works
+    almost as well, so the effect is not the episode's own unfinished hop: pruning appears to
+    disturb a shared "processing stage" state at the answer position, which any later state
+    restores. Pending controls: mean state (a steering vector), same-layer other-episode state
+    (no extra depth), state from another task.
 
 ## Open follow-ups
 
