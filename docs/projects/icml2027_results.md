@@ -82,6 +82,7 @@ modes {composed, mixed} x seeds {11, 23, 37}; 4096 discovery tokens per calibrat
 | `geography_v2_llama31_8b_textsystem_{wanda,awq}_001` (+ margins `geography_v2_llama31_8b_textsystem_margins_001`, analyses) | `geography_v2_llama31_8b_textsystem_*` | c2844c3 | **protocol policy** (queue w). Dense A .95, B .91, composed .61 (median margin 1.6), staged .88. Wanda keep .7/.6/.5: composed .55–.57/.52–.53/.37–.39 vs staged .84–.85/.79–.80/.68–.70; **matched −.02 to +.06, all 9 CIs cover 0**. AWQ 4-bit matched −.04 to −.06, 3-bit −.07 to +.02 (A drops .95 → .81). **No composition-specific damage** |
 | `{lookup_llama31_8b,lookup_qwen7b,add_directb_llama31_8b}_backpatch_r0{6,4,7}_composed11_001` | Llama curve / Qwen harsh / Llama system configs | e520119 | back-patching (last-position output of layer s written into layer t, gaps 2–8, stride 2; other-episode control at gap 4), validation, pairs swept on this split. **Llama lookup keep .6**: best pruned 6→14 composed .59 → .70 (fixes .28 of failures), dense best .73 → .82 (fixes .32): helps dense and pruned alike. **Qwen lookup keep .4**: pruned 14→20 .74 → .86 (fixes .52), dense at ceiling (.96). **Llama lookup_add keep .7**: 10→16 pruned composed .38 → .95 (fixes .95), B .84 → .86, oracle .79 → .99; dense .66 → .95, B .73 → .88. Other-episode control at gap 4 is lower only on average over all targets; at the selected pairs it is about as good (see frozen runs). Mean over targets at gap 4 ≈ unpatched (only some pairs help). Bug: column `fixed/pruning-induced` counted all dense-correct cases; fixed in the script (per-episode `episodes.csv`) |
 | `*_backpatch_frozen_r0{6,4,7}_{validation_s23,validation_s37,discovery_s11}_001` (queue y; dir names for s37/discovery got prefixed by the previous run name: `run()` overwrote `$tag`) | frozen pairs from queue x | fe1a22e | **Repair replicates** on new masks and on discovery: lookup_add 10→16 pruned composed .41–.45 → .95–.96 (fixes 93–100% of pruning-induced failures), dense .54–.66 → .87–.95; Qwen lookup 14→20 .75–.80 → .86–.88 (fixes .42–.53); Llama lookup .56–.65 → .68–.73 (fixes .41–.54). **But the other-episode control works almost as well** (lookup_add .90–.93, Qwen .88–.91, Llama lookup equal): the repair is not episode-specific, so it does not show that the episode's own second hop runs out of depth |
+| `{add_directb_llama31_8b,lookup_qwen7b,lookup_llama31_8b}_backpatch_controls_r0{7,4,6}_{validation_s23,discovery_s11}_001` | frozen pairs, `--foreign-config` | 07fc24c | controls at the frozen pair, pruned composed (validation s23 / discovery s11). **lookup_add Llama 10→16**: none .41/.41, own .96/.95, **mean state .96/.95**, same-layer other episode .41/.38 (no help), B-prompt state .85/.74, lookup-task mean .15/.12 (hurts). **Qwen lookup 14→20**: none .75/.80, own .88/.88, mean .88/.85, same-layer .76/.80, B-prompt .94/.95, add-task mean .92/.85. **Llama lookup 4→12**: none .56/.65, own .70/.73, mean .67/.73, same-layer .57/.64, B-prompt .71/.75, add-task mean **.85/.87** (dense .73 → .96). B stays ≥ .98 on lookup. Mean vectors are computed on the evaluated prompts (move to discovery before any claim) |
 Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjusted model
 (|log-odds| 5–8 under quasi-separation, e.g. −5.4 where raw was 0); use the `_firth_` runs.
 
@@ -187,14 +188,15 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
     (both models, dense and pruned up to keep .6/.4): the second hop is not taken. lookup_add
     (Llama): errors are other numbers, almost never the intermediate (≤ 1%) until B collapses.
 
-24. **A later-layer state at the last position repairs pruned composition, but generically.**
-    Writing a mid-network later-layer last-position state into an earlier layer (Llama add 10→16,
-    Qwen lookup 14→20) restores most pruning-induced composed failures, replicated on new masks
-    and on discovery, with B nearly unchanged. The same patch taken from another episode works
-    almost as well, so the effect is not the episode's own unfinished hop: pruning appears to
-    disturb a shared "processing stage" state at the answer position, which any later state
-    restores. Pending controls: mean state (a steering vector), same-layer other-episode state
-    (no extra depth), state from another task.
+24. **A later-layer "stage" state at the answer position repairs pruned composition.** At the
+    frozen pairs (replicated on new masks and on discovery): a single mean later-layer state
+    repairs as well as the episode's own state (lookup_add .41 → .95–.96); the same-layer state
+    of another episode does nothing, so the *later* layer is what matters, not perturbation.
+    The useful signal is content-free but task-dependent: for lookup_add a lookup-task state
+    hurts (.15); for lookup an addition-task state helps more than the own state (Llama .56 →
+    .85, dense .73 → .96), consistent with lookup errors being "stopping at the intermediate"
+    and the addition state signalling "one more operation". Next: estimate the vector on
+    discovery, apply it to validation (and only then to test).
 
 ## Open follow-ups
 
