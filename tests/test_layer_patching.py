@@ -81,9 +81,16 @@ def test_backpatch_script_runs_on_tiny_model_and_restores(tmp_path, deep_loaded)
         ("other_episode_same_layer", "0", "3"), ("same_episode_b_prompt", "0", "3")]
     with patch("experiments.icml2027.run_composition_backpatch.load_model", return_value=deep_loaded):
         foreign = run(config, "bp_foreign", mode="composed", seed=7, retained=.5, gaps=[1], stride=1, control_gap=1,
-                      batch_size=4, results_root=tmp_path / "r", fixed_pairs=[(1, 2)], foreign_config=config)
+                      batch_size=4, results_root=tmp_path / "r", fixed_pairs=[(1, 2)], foreign_config=config,
+                      vector_config=replace(config, split="discovery"),
+                      foreign_vector_config=replace(config, split="discovery"))
     with (foreign / "backpatch.csv").open(newline="") as handle:
-        assert "foreign_task_mean" in {r["patch"] for r in csv.DictReader(handle)}
+        patches = {r["patch"] for r in csv.DictReader(handle)}
+    assert {"foreign_task_mean", "heldout_mean_state", "heldout_foreign_task_mean"} <= patches
+    with pytest.raises(ValueError), patch("experiments.icml2027.run_composition_backpatch.load_model",
+                                          return_value=deep_loaded):
+        run(config, "bp_leak", mode="composed", seed=7, retained=.5, gaps=[1], stride=1, control_gap=1,
+            batch_size=4, results_root=tmp_path / "r", fixed_pairs=[(1, 2)], vector_config=replace(config, split="test"))
     with pytest.raises(ValueError):
         run(replace(config, split="test"), "bp2", mode="composed", seed=7, retained=.5, gaps=[1], stride=1,
             control_gap=1, batch_size=4, results_root=tmp_path / "r")

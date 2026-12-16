@@ -58,7 +58,7 @@ def score(records, outputs):
 
 
 def sweep_state(loaded, records, config, plan, *, batch_size, control_gap, dense_correct=None, per_episode=None,
-                state="dense", controls=False, foreign=None):
+                state="dense", controls=False, foreign=None, transfer=None):
     """Baseline plus every planned patch; returns (rows, baseline correctness per variant)."""
     prompts = [r.prompt for r in records]
     kwargs = {"policy": config.prompt_policy, "batch_size": batch_size, "max_new_tokens": config.max_new_tokens}
@@ -117,12 +117,28 @@ def sweep_state(loaded, records, config, plan, *, batch_size, control_gap, dense
         }
         if foreign is not None:
             options["foreign_task_mean"] = foreign[:, source].mean(0)       # another task family
+        for name, (t_states, t_variant) in (transfer or {}).items():
+            # Held-out vector: per-variant (or composed-only) means estimated on other prompts.
+            t_means = {v: t_states[t_variant == v, source].mean(0) for v in set(t_variant.tolist())}
+            options[name] = torch.stack([t_means.get(v, t_means["composed"]) for v in variant])
         for patch, vectors in options.items():
             outputs = generate_patched(loaded, prompts, target, vectors, **kwargs)
             correct, echo = score(records, outputs)
             rows.append(row(patch, target, source, correct, echo))
             keep(patch, target, source, correct)
     return rows, base
+
+
+def config_states(loaded, other_config, batch_size, variants=VARIANTS):
+    """Last-position layer outputs (and variant labels) of another config's reference prompts."""
+    if other_config.split == "test":
+        raise ValueError("Never estimate patch vectors on the test split")
+    selected, _ = preflight(other_config)
+    records = [e[v] for _, e in sorted(selected.items()) if e["a"].metadata.get("case_role", "reference") == "reference"
+               for v in variants]
+    states = last_position_layer_outputs(loaded, [r.prompt for r in records], policy=other_config.prompt_policy,
+                                         batch_size=batch_size)
+    return states, np.array([r.metadata["variant"] for r in records])
 
 
 def foreign_states(loaded, foreign_config, batch_size):
@@ -134,7 +150,7 @@ def foreign_states(loaded, foreign_config, batch_size):
 
 
 def run(config, experiment_name, *, mode, seed, retained, gaps, stride, control_gap, batch_size, results_root,
-        fixed_pairs=None, foreign_config=None):
+        fixed_pairs=None, foreign_config=None, vector_config=None, foreign_vector_config=None):
     output = results_root / experiment_name
     if output.exists():
         raise FileExistsError(f"Result directory already exists: {output}")
@@ -155,6 +171,10 @@ def run(config, experiment_name, *, mode, seed, retained, gaps, stride, control_
                                                   "fixed_pairs": fixed_pairs,
                                                   "foreign_config": None if foreign_config is None else
                                                   foreign_config.to_dict(),
+                                                  "vector_config": None if vector_config is None else
+                                                  vector_config.to_dict(),
+                                                  "foreign_vector_config": None if foreign_vector_config is None
+                                                  else foreign_vector_config.to_dict(),
                                                   "stride": stride, "control_gap": control_gap,
                                                   "generation_batch_size": batch_size, "episodes": len(episodes)}}
     with RunArtifacts(output, REPO_ROOT, settings, run_kind="composition_backpatch",
@@ -181,13 +201,27 @@ def run(config, experiment_name, *, mode, seed, retained, gaps, stride, control_
             raise ValueError("foreign_config requires frozen pairs")
         foreign = foreign_states(loaded, foreign_config, batch_size) if foreign_config is not None else None
         common.update(controls=controls)
-        dense_rows, dense_base = sweep_state(loaded, records, config, plan, foreign=foreign, **common)
+        if (vector_config or foreign_vector_config) is not None and not controls:
+            raise ValueError("held-out vectors require frozen pairs")
+
+        def transfers():
+            out = {}
+            if vector_config is not None:
+                out["heldout_mean_state"] = config_states(loaded, vector_config, batch_size)
+            if foreign_vector_config is not None:
+                out["heldout_foreign_task_mean"] = config_states(loaded, foreign_vector_config, batch_size,
+                                                                 variants=("composed",))
+            return out
+
+        dense_rows, dense_base = sweep_state(loaded, records, config, plan, foreign=foreign, transfer=transfers(),
+                                             **common)
         with WandaPruning(loaded.model) as pruning:
             report = pruning.apply(batches, 1 - retained)
             composed = np.array([r.metadata["variant"] == "composed" for r in records])
             pruned_foreign = foreign_states(loaded, foreign_config, batch_size) if foreign_config is not None else None
             pruned_rows, pruned_base = sweep_state(loaded, records, config, plan, dense_correct=dense_base,
-                                                   state="pruned", foreign=pruned_foreign, **common)
+                                                   state="pruned", foreign=pruned_foreign, transfer=transfers(),
+                                                   **common)
             run_.write_json("pruning_report.json", report)
         seconds = round(time.perf_counter() - started, 1)
         rows = [{"model_state": "dense", **r} for r in dense_rows] + [{"model_state": "pruned", **r} for r in pruned_rows]
@@ -248,6 +282,10 @@ def main():
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--pairs", nargs="+", default=None, metavar="T:S",
                         help="Frozen target:source pairs (confirmation) instead of the gap sweep.")
+    parser.add_argument("--vector-config", type=Path, default=None,
+                        help="Same task on held-out prompts (e.g. discovery): its per-variant mean state is a patch.")
+    parser.add_argument("--foreign-vector-config", type=Path, default=None,
+                        help="Another task on held-out prompts: its mean composed state is a patch.")
     parser.add_argument("--foreign-config", type=Path, default=None,
                         help="Another task family's config: its mean composed state is a control patch.")
     parser.add_argument("--results-root", type=Path, default=REPO_ROOT / "results")
@@ -265,7 +303,10 @@ def main():
                  gaps=args.gaps, stride=args.stride, control_gap=args.control_gap, batch_size=args.batch_size,
                  results_root=args.results_root,
                  fixed_pairs=None if args.pairs is None else [tuple(map(int, p.split(":"))) for p in args.pairs],
-                 foreign_config=None if args.foreign_config is None else CompositionConfig.load(args.foreign_config))
+                 foreign_config=None if args.foreign_config is None else CompositionConfig.load(args.foreign_config),
+                 vector_config=None if args.vector_config is None else CompositionConfig.load(args.vector_config),
+                 foreign_vector_config=(None if args.foreign_vector_config is None
+                                        else CompositionConfig.load(args.foreign_vector_config)))
     print((output / "summary.md").read_text(encoding="utf-8"), end="")
 
 
