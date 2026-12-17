@@ -33,7 +33,7 @@ keep .8 ~0, .7 +.15-.19, .6 +.33-.35 beyond margin; lookup_add (system-message p
 geography v2 and Celebrities (CIs > 0); keep .5 / 4-bit ~0. Weaker than context tasks. Llama
 localization: no single layer repairs; composed readout lost in last layers. Llama geography
 (protocol policy): no effect. Back-patching: one mean later-layer state repairs pruned composition
-(add .41 -> .95; same-layer control null; task-dependent). Next: vector from discovery. Test last.
+(add .41 -> .96; same-layer null; task-dependent); discovery vectors transfer. Next: freeze, test.
 ICCV side (Qwen2-VL-2B, exploratory): quantization (RTN/AWQ 3-bit) hurts binding, not controls, on
 synthetic and real images; pruning only on synthetic; matched noise not. `docs/projects/iccv2027.md`.
 Limits: exploratory uncertainty/point flags; context use ≠ factual storage;
