@@ -77,6 +77,8 @@ beyond atomic circuits and circuit-guided adaptation are already occupied. Keep
 the pilot; require distinct causal protection under matched compression cost and
 held-out transfer. The audit documents reading depth and remaining citation gaps.
 Prior predictive audit: [literature_novelty_review_2026-10-11.md](literature_novelty_review_2026-10-11.md).
+Refresh after the back-patching results (related-work list and novelty boundary for the
+paper): [composition_related_work_2026-12-17.md](composition_related_work_2026-12-17.md).
 
 **Scale only after:** usable pretrained baseline; effect precise enough to assess
 against a validation-fixed meaningful threshold; controls rule out simpler failure

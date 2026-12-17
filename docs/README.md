@@ -17,7 +17,7 @@ A routine fix does not need the research strategy, long spec or literature audit
 | Component-protected pruning contract | [Protected pruning](protected_pruning.md) |
 | Closed-book factual composition track (SOCRATES/MuSiQue) | [Factual composition design](factual_composition_design.md) |
 | Uncertainty, size and confirmation planning | [Validation plan](composition_validation_plan.md) |
-| Current candidate's novelty and source log | [Composition review](composition_novelty_review_2026-10-13.md) |
+| Current candidate's novelty and source log | [Related work for the paper (2026-12-17)](composition_related_work_2026-12-17.md); earlier [composition review](composition_novelty_review_2026-10-13.md) |
 | Earlier prediction hypothesis and literature | [Main audit](../ICML2027_RELATED_WORK_AND_NOVELTY_AUDIT.md), §18–21 |
 | ICCV side application: binding under compression (secondary) | [ICCV project](projects/iccv2027.md), [binding review](binding_novelty_review_2026-12-04.md) |
 | Find relevant code | [Code map](code_map.md) |
