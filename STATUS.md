@@ -1,7 +1,7 @@
-# Status — 2026-12-14
+# Status — 2026-12-17
 
-Main paper: ICML 2027 or IJCAI 2027 (undecided). UCT on hold (not closed); Waikato
-independent (strategy §Venues). Side, blocked time only: ICCV, `docs/projects/iccv2027.md`.
+Main paper: ICML 2027 or IJCAI 2027 (undecided). UCT on hold. ICCV side: `docs/projects/iccv2027.md`.
+Waikato: paused until February 2027. Pilot and restart plan in `docs/projects/waikato_streaming.md`.
 
 ## Current state
 7B exploratory validation screens only (below); no test/confirmation.
