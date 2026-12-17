@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "chosen_on_split": "validation",
+  "implementation_sha256": {
+    "experiments/icml2027/composition_config.py": "e87629c778d7dadbc1fb55d2b7f3000a5190bf8191e248b99f940c7854586826",
+    "experiments/icml2027/run_composition_screen.py": "5956bdcc0b16929ef98b2fa1eae159ca40e43a0cdd8607085fa3d1f5a9968501",
+    "src/llm_pruning/short_answers.py": "55c8cde2180dc46db40da0d82a6bd2ce6835962d493c47d652186cc3bc9f8036",
+    "src/llm_pruning/linked_tasks.py": "ea863fc49ca4cb326c0e4e9e894a4cd0c26b4e4b69febe73a3cf76f44144fc4e",
+    "src/llm_pruning/alias_answers.py": "dc1946969315a7a7fd0f974bf8c6bb5341938e91a0a73e4faa89c9777f07673f",
+    "src/llm_pruning/composition_analysis.py": "ed2c2b2b670124051647b2a208f00903b7c197b76ad9741bda25dce52593737e",
+    "src/llm_pruning/wanda.py": "f673088ba1ba2ee7fa147f5424758b9c6e30f4a7140a10ba10de70fa4a963b90",
+    "experiments/icml2027/composition_controls.py": "d067abafd7c54a4e98c4fd9dfda9e7987538a22616dbb0a94b9248375e23c2b4",
+    "experiments/icml2027/controlled_composition.py": "8397d54257382347d27cf12a68b4663f5702abc7d91d22fff45a6139f21acd8a"
+  },
+  "dataset_sha256": "8a48789677d3cfee32fcac73a052ded8a7dd368b9e3f5eec26a66cedcd3e404d",
+  "settings": {
+    "model_name": "meta-llama/Llama-3.1-8B-Instruct",
+    "revision": "0e9e39f249a16976918f6564b8830bc894c89659",
+    "device": "cuda",
+    "dtype": "bfloat16",
+    "local_files_only": true,
+    "seed": 2027,
+    "prompt_policy": "tokenizer_chat_system_v1",
+    "batch_size": 4,
+    "max_new_tokens": 16,
+    "max_eval_episodes": null,
+    "max_eval_source_groups": 128,
+    "retained_fractions": [
+      1.0,
+      0.7
+    ],
+    "calibration_modes": [
+      "composed"
+    ],
+    "calibration_seeds": [
+      11,
+      23,
+      37
+    ],
+    "calibration_token_budget": 4096,
+    "knowledge_scope": "context_supplied",
+    "bootstrap_samples": 1000,
+    "confidence": 0.95,
+    "max_atomic_loss": 0.05,
+    "minimum_extra_loss": 0.1,
+    "min_baseline_accuracy": 0.9,
+    "fixture_run": false,
+    "pruner": "wanda",
+    "layer_bands": null,
+    "quantizer": null,
+    "bits": [],
+    "quant_group_size": 128,
+    "include_template_ids": null
+  },
+  "settings_sha256": "ba31cd1af230f915f291607638f716c03921801c21dc44bf92135cfc9ce45266"
+}

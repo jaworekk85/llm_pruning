@@ -1,0 +1,197 @@
+{
+  "schema_version": 1,
+  "kind": "composition_backpatch",
+  "screen": {
+    "schema_version": 1,
+    "chosen_on_split": "validation",
+    "implementation_sha256": {
+      "experiments/icml2027/composition_config.py": "e87629c778d7dadbc1fb55d2b7f3000a5190bf8191e248b99f940c7854586826",
+      "experiments/icml2027/run_composition_screen.py": "5956bdcc0b16929ef98b2fa1eae159ca40e43a0cdd8607085fa3d1f5a9968501",
+      "src/llm_pruning/short_answers.py": "55c8cde2180dc46db40da0d82a6bd2ce6835962d493c47d652186cc3bc9f8036",
+      "src/llm_pruning/linked_tasks.py": "ea863fc49ca4cb326c0e4e9e894a4cd0c26b4e4b69febe73a3cf76f44144fc4e",
+      "src/llm_pruning/alias_answers.py": "dc1946969315a7a7fd0f974bf8c6bb5341938e91a0a73e4faa89c9777f07673f",
+      "src/llm_pruning/composition_analysis.py": "ed2c2b2b670124051647b2a208f00903b7c197b76ad9741bda25dce52593737e",
+      "src/llm_pruning/wanda.py": "f673088ba1ba2ee7fa147f5424758b9c6e30f4a7140a10ba10de70fa4a963b90",
+      "experiments/icml2027/composition_controls.py": "d067abafd7c54a4e98c4fd9dfda9e7987538a22616dbb0a94b9248375e23c2b4",
+      "experiments/icml2027/controlled_composition.py": "8397d54257382347d27cf12a68b4663f5702abc7d91d22fff45a6139f21acd8a"
+    },
+    "dataset_sha256": "581e54ee6c319975d41c097e2d5b6ecb3e2b0f530be0608ac5001f58796d1f01",
+    "settings": {
+      "model_name": "meta-llama/Llama-3.1-8B-Instruct",
+      "revision": "0e9e39f249a16976918f6564b8830bc894c89659",
+      "device": "cuda",
+      "dtype": "bfloat16",
+      "local_files_only": true,
+      "seed": 2027,
+      "prompt_policy": "tokenizer_chat_v1",
+      "batch_size": 4,
+      "max_new_tokens": 16,
+      "max_eval_episodes": null,
+      "max_eval_source_groups": 128,
+      "retained_fractions": [
+        1.0,
+        0.6
+      ],
+      "calibration_modes": [
+        "composed"
+      ],
+      "calibration_seeds": [
+        11,
+        23,
+        37
+      ],
+      "calibration_token_budget": 4096,
+      "knowledge_scope": "context_supplied",
+      "bootstrap_samples": 1000,
+      "confidence": 0.95,
+      "max_atomic_loss": 0.05,
+      "minimum_extra_loss": 0.1,
+      "min_baseline_accuracy": 0.9,
+      "fixture_run": false,
+      "pruner": "wanda",
+      "layer_bands": null,
+      "quantizer": null,
+      "bits": [],
+      "quant_group_size": 128,
+      "include_template_ids": null
+    },
+    "settings_sha256": "84aa119b1d9243ba9b4eca75fa127e4b0cd09670ad83447e09188dd67bcd8c35"
+  },
+  "mode": "composed",
+  "seeds": [
+    11,
+    23,
+    37
+  ],
+  "retained": 0.6,
+  "pairs": [
+    [
+      4,
+      12
+    ]
+  ],
+  "vector_config": {
+    "split": "discovery",
+    "schema_version": 1,
+    "implementation_sha256": {
+      "experiments/icml2027/composition_config.py": "e87629c778d7dadbc1fb55d2b7f3000a5190bf8191e248b99f940c7854586826",
+      "experiments/icml2027/run_composition_screen.py": "5956bdcc0b16929ef98b2fa1eae159ca40e43a0cdd8607085fa3d1f5a9968501",
+      "src/llm_pruning/short_answers.py": "55c8cde2180dc46db40da0d82a6bd2ce6835962d493c47d652186cc3bc9f8036",
+      "src/llm_pruning/linked_tasks.py": "ea863fc49ca4cb326c0e4e9e894a4cd0c26b4e4b69febe73a3cf76f44144fc4e",
+      "src/llm_pruning/alias_answers.py": "dc1946969315a7a7fd0f974bf8c6bb5341938e91a0a73e4faa89c9777f07673f",
+      "src/llm_pruning/composition_analysis.py": "ed2c2b2b670124051647b2a208f00903b7c197b76ad9741bda25dce52593737e",
+      "src/llm_pruning/wanda.py": "f673088ba1ba2ee7fa147f5424758b9c6e30f4a7140a10ba10de70fa4a963b90",
+      "experiments/icml2027/composition_controls.py": "d067abafd7c54a4e98c4fd9dfda9e7987538a22616dbb0a94b9248375e23c2b4",
+      "experiments/icml2027/controlled_composition.py": "8397d54257382347d27cf12a68b4663f5702abc7d91d22fff45a6139f21acd8a"
+    },
+    "dataset_sha256": "581e54ee6c319975d41c097e2d5b6ecb3e2b0f530be0608ac5001f58796d1f01",
+    "settings": {
+      "model_name": "meta-llama/Llama-3.1-8B-Instruct",
+      "revision": "0e9e39f249a16976918f6564b8830bc894c89659",
+      "device": "cuda",
+      "dtype": "bfloat16",
+      "local_files_only": true,
+      "seed": 2027,
+      "prompt_policy": "tokenizer_chat_v1",
+      "batch_size": 4,
+      "max_new_tokens": 16,
+      "max_eval_episodes": null,
+      "max_eval_source_groups": 128,
+      "retained_fractions": [
+        1.0,
+        0.8,
+        0.7,
+        0.6,
+        0.45
+      ],
+      "calibration_modes": [
+        "composed"
+      ],
+      "calibration_seeds": [
+        11,
+        23,
+        37
+      ],
+      "calibration_token_budget": 4096,
+      "knowledge_scope": "context_supplied",
+      "bootstrap_samples": 1000,
+      "confidence": 0.95,
+      "max_atomic_loss": 0.05,
+      "minimum_extra_loss": 0.1,
+      "min_baseline_accuracy": 0.9,
+      "fixture_run": false,
+      "pruner": "wanda",
+      "layer_bands": null,
+      "quantizer": null,
+      "bits": [],
+      "quant_group_size": 128,
+      "include_template_ids": null
+    },
+    "settings_sha256": "566413330c28148ededcf1ff17fa2a3f1166803b505c7d1d1612671d2b609326"
+  },
+  "foreign_vector_config": {
+    "split": "discovery",
+    "schema_version": 1,
+    "implementation_sha256": {
+      "experiments/icml2027/composition_config.py": "e87629c778d7dadbc1fb55d2b7f3000a5190bf8191e248b99f940c7854586826",
+      "experiments/icml2027/run_composition_screen.py": "5956bdcc0b16929ef98b2fa1eae159ca40e43a0cdd8607085fa3d1f5a9968501",
+      "src/llm_pruning/short_answers.py": "55c8cde2180dc46db40da0d82a6bd2ce6835962d493c47d652186cc3bc9f8036",
+      "src/llm_pruning/linked_tasks.py": "ea863fc49ca4cb326c0e4e9e894a4cd0c26b4e4b69febe73a3cf76f44144fc4e",
+      "src/llm_pruning/alias_answers.py": "dc1946969315a7a7fd0f974bf8c6bb5341938e91a0a73e4faa89c9777f07673f",
+      "src/llm_pruning/composition_analysis.py": "ed2c2b2b670124051647b2a208f00903b7c197b76ad9741bda25dce52593737e",
+      "src/llm_pruning/wanda.py": "f673088ba1ba2ee7fa147f5424758b9c6e30f4a7140a10ba10de70fa4a963b90",
+      "experiments/icml2027/composition_controls.py": "d067abafd7c54a4e98c4fd9dfda9e7987538a22616dbb0a94b9248375e23c2b4",
+      "experiments/icml2027/controlled_composition.py": "8397d54257382347d27cf12a68b4663f5702abc7d91d22fff45a6139f21acd8a"
+    },
+    "dataset_sha256": "8a48789677d3cfee32fcac73a052ded8a7dd368b9e3f5eec26a66cedcd3e404d",
+    "settings": {
+      "model_name": "meta-llama/Llama-3.1-8B-Instruct",
+      "revision": "0e9e39f249a16976918f6564b8830bc894c89659",
+      "device": "cuda",
+      "dtype": "bfloat16",
+      "local_files_only": true,
+      "seed": 2027,
+      "prompt_policy": "tokenizer_chat_system_v1",
+      "batch_size": 4,
+      "max_new_tokens": 16,
+      "max_eval_episodes": null,
+      "max_eval_source_groups": 128,
+      "retained_fractions": [
+        1.0,
+        0.7,
+        0.6,
+        0.5
+      ],
+      "calibration_modes": [
+        "composed",
+        "mixed"
+      ],
+      "calibration_seeds": [
+        11,
+        23,
+        37
+      ],
+      "calibration_token_budget": 4096,
+      "knowledge_scope": "context_supplied",
+      "bootstrap_samples": 1000,
+      "confidence": 0.95,
+      "max_atomic_loss": 0.05,
+      "minimum_extra_loss": 0.1,
+      "min_baseline_accuracy": 0.9,
+      "fixture_run": false,
+      "pruner": "wanda",
+      "layer_bands": null,
+      "quantizer": null,
+      "bits": [],
+      "quant_group_size": 128,
+      "include_template_ids": null
+    },
+    "settings_sha256": "7a2a3fa7de3d44e863b7e8ccf639c7ba749bbeff35b74094d85bb2e2063a2e33"
+  },
+  "generation_batch_size": 16,
+  "implementation_sha256": {
+    "experiments/icml2027/run_composition_backpatch.py": "b6d499cdff4766a91aef68fc2cdef443e96939ad091ef0a02959572f378976c6",
+    "src/llm_pruning/layer_patching.py": "a0f682670b0d49ca3cfe35b86462910ac4778c03c9d4deb1aaffa3547d888223",
+    "experiments/icml2027/compute_composition_margins.py": "fd346fa9b4d45ae21bcbefe63dbc1c5917f3a6ddc029ba0a91bdb9607afc45d1"
+  }
+}
