@@ -86,6 +86,7 @@ modes {composed, mixed} x seeds {11, 23, 37}; 4096 discovery tokens per calibrat
 | `{add_directb_llama31_8b,lookup_qwen7b,lookup_llama31_8b}_backpatch_heldout_r0{7,4,6}_validation_s{23,37}_001` | frozen pairs, `--vector-config`/`--foreign-vector-config` (discovery) | bf11b8a | **held-out vectors** (means estimated on discovery prompts in the same model state, applied on validation, new masks): pruned composed, s23/s37: lookup_add none .41/.45 → **same-task vector .97/.95** (fixes 100% of pruning-induced), other-task .14/.15; Qwen lookup .75/.77 → same-task .88/.88, **add-task .91/.92**; Llama lookup .56/.59 → same-task .67/.67, **add-task .85/.83** (dense .73 → .96). B unchanged (≤ ±.04 except lookup_add other-task). Held-out ≈ in-sample means: no leakage effect |
 | `{add_directb_llama31_8b,lookup_qwen7b,lookup_llama31_8b}_backpatch_awq3_validation_s{23,37}_001` | `composition_*_awq3_128`, frozen pruning pairs, discovery vectors | 06322ed | AWQ 3-bit, compressed composed s23/s37. **Llama lookup_add**: whole-model collapse (B .19–.20, composed .05–.06); no patch helps (≤ .10). **Llama lookup**: .24/.42 → held-out same-task vector .59/.66, **add-task vector .77/.73** (fixes 63–82% of compression-induced failures); B also recovers .78–.82 → .92–.95. **Qwen lookup**: .66/.70 → same-task vector .66/.73 (weak), add-task .66/.69, but **same-episode B-prompt state .90/.93**. Same-layer control null everywhere. Pairs not reselected for AWQ |
 | `{add_directb,lookup}_llama31_8b_backpatch_awq4_validation_s{23,37}_001` | `composition_*_llama31_8b*_awq4_128`, frozen pruning pairs, discovery vectors | 04bdfa4 (controls from cf25eee in all but add s23: script updated before that run started) | AWQ 4-bit Llama. **lookup_add**: composed .52/.38 vs dense .66 with B intact (.77/.85): composition-specific damage at 4 bits; held-out same-task vector .74/.58 (fixes 51–60%), own .84/.67; other-task vector no help. **lookup**: mild (.66/.62 vs .73); add-task vector .89/.86 (above dense). Norm-matched random and dimension-shuffled mean vectors *destroy* B/oracle (e.g. B .00–.30); same-layer mean null |
+| `{add_directb_llama31_8b,lookup_qwen7b,lookup_llama31_8b}_backpatch_randctl_r0{7,4,6}_validation_s{23,37}_001` | frozen pairs, discovery vectors | cf25eee | **norm-matched controls (Wanda)**, pruned composed s23/s37: lookup_add held-out vector .97/.95 vs same-layer mean .40/.45 (= none .41/.45), random norm-matched .00/.00 (B .62–.66), shuffled-dims mean .28/.20 (B .00). Qwen lookup .88/.88 vs same-layer mean .76/.77 (none .75/.77), random .30/.24 and shuffled .00 (B .00). Llama lookup .67/.67 vs same-layer mean .56/.58 (none .56/.59), random .00, shuffled .55/.59 (oracle .00). Replacing the state with any vector of that norm but without the later layer's content breaks the model; the same layer's own mean is harmless but repairs nothing |
 Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjusted model
 (|log-odds| 5–8 under quasi-separation, e.g. −5.4 where raw was 0); use the `_firth_` runs.
 
@@ -208,6 +209,12 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
     pruning-selected pair while the episode's own single-hop (B) state repairs .66–.70 → .90–.93,
     so quantization also removes episode-specific information. Llama lookup_add collapses.
     Claim the shared-vector repair for pruning; report quantization as partial.
+
+26. **Norm-matched controls confirm content specificity of the repair.** A random direction or the
+    dimension-shuffled mean at the same norm destroys B/oracle; the same-layer mean leaves the
+    model as pruned. Only the later layer's (held-out) mean repairs. AWQ 4-bit on Llama
+    lookup_add shows composition-specific damage (composed .38–.52 vs .66, B intact) that the
+    held-out vector repairs by 51–60%.
 
 ## Open follow-ups
 

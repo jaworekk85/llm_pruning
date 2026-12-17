@@ -64,5 +64,6 @@ reasoning models. Candidate contributions:
    position (not episode content, not same-layer perturbation), asymmetric across tasks.
 3. A training-free, held-out-estimated single-vector repair, contrasted with RestoreLCC
    (trained, head-level) and TGAS (termination direction).
-Falsifiers to keep in view: a matched-norm random vector or an earlier-layer mean also
-repairs (test before claiming 2); the effect disappears on the frozen test split.
+Falsifiers checked on validation (2026-12-17): norm-matched random and dimension-shuffled
+vectors destroy the model and the same-layer mean repairs nothing (obs. 26). Remaining
+falsifier: the effect disappears on the frozen test split.
