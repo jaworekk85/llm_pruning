@@ -1,0 +1,339 @@
+{
+  "alpha": 0.05,
+  "bootstrap_samples": 10000,
+  "seed": 2027,
+  "primary": [
+    {
+      "id": "H_qwen7b_lookup_wanda04",
+      "kind": "matched_extra_damage",
+      "margins": "results/confirm_qwen7b_lookup_wanda04_margins_test_001",
+      "screen": "results/confirm_qwen7b_lookup_wanda04_test_001",
+      "conditions": [
+        "composed_seed11_retained0.40000000000000002",
+        "composed_seed23_retained0.40000000000000002",
+        "composed_seed37_retained0.40000000000000002"
+      ],
+      "edges_from": "results/lookup_server_margin_analysis_harsh_firth_128_001/analysis.json"
+    },
+    {
+      "id": "H_qwen7b_add_wanda04",
+      "kind": "matched_extra_damage",
+      "margins": "results/confirm_qwen7b_add_wanda04_margins_test_001",
+      "screen": "results/confirm_qwen7b_add_wanda04_test_001",
+      "conditions": [
+        "composed_seed11_retained0.40000000000000002",
+        "composed_seed23_retained0.40000000000000002",
+        "composed_seed37_retained0.40000000000000002"
+      ],
+      "edges_from": "results/add_directb_server_margin_analysis_128_001/analysis.json"
+    },
+    {
+      "id": "H_llama8b_lookup_wanda06",
+      "kind": "matched_extra_damage",
+      "margins": "results/confirm_llama8b_lookup_wanda06_margins_test_001",
+      "screen": "results/confirm_llama8b_lookup_wanda06_test_001",
+      "conditions": [
+        "composed_seed11_retained0.59999999999999998",
+        "composed_seed23_retained0.59999999999999998",
+        "composed_seed37_retained0.59999999999999998"
+      ],
+      "edges_from": "results/lookup_llama31_8b_curve_margin_analysis_128_001/analysis.json"
+    },
+    {
+      "id": "H_llama8b_add_wanda07",
+      "kind": "matched_extra_damage",
+      "margins": "results/confirm_llama8b_add_wanda07_margins_test_001",
+      "screen": "results/confirm_llama8b_add_wanda07_test_001",
+      "conditions": [
+        "composed_seed11_retained0.69999999999999996",
+        "composed_seed23_retained0.69999999999999996",
+        "composed_seed37_retained0.69999999999999996"
+      ],
+      "edges_from": "results/add_directb_llama31_8b_system_margin_analysis_128_001/analysis.json"
+    },
+    {
+      "id": "H_qwen7b_lookup_awq3",
+      "kind": "matched_extra_damage",
+      "margins": "results/confirm_qwen7b_lookup_awq3_margins_test_001",
+      "screen": "results/confirm_qwen7b_lookup_awq3_test_001",
+      "conditions": [
+        "composed_seed11_awq3bit",
+        "composed_seed23_awq3bit",
+        "composed_seed37_awq3bit"
+      ],
+      "edges_from": "results/lookup_server_awq_margin_analysis_128_001/analysis.json"
+    },
+    {
+      "id": "R_llama8b_add_wanda07_heldout_mean_state_vs_mean_state_same_layer",
+      "kind": "patch_gain",
+      "runs": [
+        "results/confirm_llama8b_add_wanda07_backpatch_test_s11_001",
+        "results/confirm_llama8b_add_wanda07_backpatch_test_s23_001",
+        "results/confirm_llama8b_add_wanda07_backpatch_test_s37_001"
+      ],
+      "patch": "heldout_mean_state",
+      "baseline": "mean_state_same_layer",
+      "variant": "composed",
+      "model_state": "pruned"
+    },
+    {
+      "id": "R_qwen7b_lookup_wanda04_heldout_mean_state_vs_mean_state_same_layer",
+      "kind": "patch_gain",
+      "runs": [
+        "results/confirm_qwen7b_lookup_wanda04_backpatch_test_s11_001",
+        "results/confirm_qwen7b_lookup_wanda04_backpatch_test_s23_001",
+        "results/confirm_qwen7b_lookup_wanda04_backpatch_test_s37_001"
+      ],
+      "patch": "heldout_mean_state",
+      "baseline": "mean_state_same_layer",
+      "variant": "composed",
+      "model_state": "pruned"
+    },
+    {
+      "id": "R_llama8b_lookup_wanda06_heldout_mean_state_vs_mean_state_same_layer",
+      "kind": "patch_gain",
+      "runs": [
+        "results/confirm_llama8b_lookup_wanda06_backpatch_test_s11_001",
+        "results/confirm_llama8b_lookup_wanda06_backpatch_test_s23_001",
+        "results/confirm_llama8b_lookup_wanda06_backpatch_test_s37_001"
+      ],
+      "patch": "heldout_mean_state",
+      "baseline": "mean_state_same_layer",
+      "variant": "composed",
+      "model_state": "pruned"
+    }
+  ],
+  "secondary": [
+    {
+      "id": "H_qwen7b_add_awq3",
+      "kind": "matched_extra_damage",
+      "margins": "results/confirm_qwen7b_add_awq3_margins_test_001",
+      "screen": "results/confirm_qwen7b_add_awq3_test_001",
+      "conditions": [
+        "composed_seed11_awq3bit",
+        "composed_seed23_awq3bit",
+        "composed_seed37_awq3bit"
+      ],
+      "edges_from": "results/add_directb_server_awq_margin_analysis_128_001/analysis.json"
+    },
+    {
+      "id": "H_qwen7b_geography_wanda04",
+      "kind": "matched_extra_damage",
+      "margins": "results/confirm_qwen7b_geography_wanda04_margins_test_001",
+      "screen": "results/confirm_qwen7b_geography_wanda04_test_001",
+      "conditions": [
+        "composed_seed11_retained0.40000000000000002",
+        "composed_seed23_retained0.40000000000000002",
+        "composed_seed37_retained0.40000000000000002"
+      ],
+      "edges_from": "results/geography_v2_qwen7b_wanda_margin_analysis_001/analysis.json"
+    },
+    {
+      "id": "H_qwen7b_celebrities_wanda04",
+      "kind": "matched_extra_damage",
+      "margins": "results/confirm_qwen7b_celebrities_wanda04_margins_test_001",
+      "screen": "results/confirm_qwen7b_celebrities_wanda04_test_001",
+      "conditions": [
+        "composed_seed11_retained0.40000000000000002",
+        "composed_seed23_retained0.40000000000000002",
+        "composed_seed37_retained0.40000000000000002"
+      ],
+      "edges_from": "results/celebrities_qwen7b_wanda_margin_analysis_001/analysis.json"
+    },
+    {
+      "id": "R_llama8b_add_wanda07_heldout_foreign_task_mean_vs_mean_state_same_layer",
+      "kind": "patch_gain",
+      "runs": [
+        "results/confirm_llama8b_add_wanda07_backpatch_test_s11_001",
+        "results/confirm_llama8b_add_wanda07_backpatch_test_s23_001",
+        "results/confirm_llama8b_add_wanda07_backpatch_test_s37_001"
+      ],
+      "patch": "heldout_foreign_task_mean",
+      "baseline": "mean_state_same_layer",
+      "variant": "composed",
+      "model_state": "pruned"
+    },
+    {
+      "id": "R_qwen7b_lookup_wanda04_heldout_foreign_task_mean_vs_mean_state_same_layer",
+      "kind": "patch_gain",
+      "runs": [
+        "results/confirm_qwen7b_lookup_wanda04_backpatch_test_s11_001",
+        "results/confirm_qwen7b_lookup_wanda04_backpatch_test_s23_001",
+        "results/confirm_qwen7b_lookup_wanda04_backpatch_test_s37_001"
+      ],
+      "patch": "heldout_foreign_task_mean",
+      "baseline": "mean_state_same_layer",
+      "variant": "composed",
+      "model_state": "pruned"
+    },
+    {
+      "id": "R_llama8b_lookup_wanda06_heldout_foreign_task_mean_vs_mean_state_same_layer",
+      "kind": "patch_gain",
+      "runs": [
+        "results/confirm_llama8b_lookup_wanda06_backpatch_test_s11_001",
+        "results/confirm_llama8b_lookup_wanda06_backpatch_test_s23_001",
+        "results/confirm_llama8b_lookup_wanda06_backpatch_test_s37_001"
+      ],
+      "patch": "heldout_foreign_task_mean",
+      "baseline": "mean_state_same_layer",
+      "variant": "composed",
+      "model_state": "pruned"
+    },
+    {
+      "id": "R_llama8b_add_wanda07_heldout_mean_state_vs_none",
+      "kind": "patch_gain",
+      "runs": [
+        "results/confirm_llama8b_add_wanda07_backpatch_test_s11_001",
+        "results/confirm_llama8b_add_wanda07_backpatch_test_s23_001",
+        "results/confirm_llama8b_add_wanda07_backpatch_test_s37_001"
+      ],
+      "patch": "heldout_mean_state",
+      "baseline": "none",
+      "variant": "composed",
+      "model_state": "pruned"
+    },
+    {
+      "id": "R_qwen7b_lookup_wanda04_heldout_mean_state_vs_none",
+      "kind": "patch_gain",
+      "runs": [
+        "results/confirm_qwen7b_lookup_wanda04_backpatch_test_s11_001",
+        "results/confirm_qwen7b_lookup_wanda04_backpatch_test_s23_001",
+        "results/confirm_qwen7b_lookup_wanda04_backpatch_test_s37_001"
+      ],
+      "patch": "heldout_mean_state",
+      "baseline": "none",
+      "variant": "composed",
+      "model_state": "pruned"
+    },
+    {
+      "id": "R_llama8b_lookup_wanda06_heldout_mean_state_vs_none",
+      "kind": "patch_gain",
+      "runs": [
+        "results/confirm_llama8b_lookup_wanda06_backpatch_test_s11_001",
+        "results/confirm_llama8b_lookup_wanda06_backpatch_test_s23_001",
+        "results/confirm_llama8b_lookup_wanda06_backpatch_test_s37_001"
+      ],
+      "patch": "heldout_mean_state",
+      "baseline": "none",
+      "variant": "composed",
+      "model_state": "pruned"
+    },
+    {
+      "id": "R_llama8b_add_wanda07_same_episode_b_prompt_vs_mean_state_same_layer",
+      "kind": "patch_gain",
+      "runs": [
+        "results/confirm_llama8b_add_wanda07_backpatch_test_s11_001",
+        "results/confirm_llama8b_add_wanda07_backpatch_test_s23_001",
+        "results/confirm_llama8b_add_wanda07_backpatch_test_s37_001"
+      ],
+      "patch": "same_episode_b_prompt",
+      "baseline": "mean_state_same_layer",
+      "variant": "composed",
+      "model_state": "pruned"
+    },
+    {
+      "id": "R_qwen7b_lookup_wanda04_same_episode_b_prompt_vs_mean_state_same_layer",
+      "kind": "patch_gain",
+      "runs": [
+        "results/confirm_qwen7b_lookup_wanda04_backpatch_test_s11_001",
+        "results/confirm_qwen7b_lookup_wanda04_backpatch_test_s23_001",
+        "results/confirm_qwen7b_lookup_wanda04_backpatch_test_s37_001"
+      ],
+      "patch": "same_episode_b_prompt",
+      "baseline": "mean_state_same_layer",
+      "variant": "composed",
+      "model_state": "pruned"
+    },
+    {
+      "id": "R_llama8b_lookup_wanda06_same_episode_b_prompt_vs_mean_state_same_layer",
+      "kind": "patch_gain",
+      "runs": [
+        "results/confirm_llama8b_lookup_wanda06_backpatch_test_s11_001",
+        "results/confirm_llama8b_lookup_wanda06_backpatch_test_s23_001",
+        "results/confirm_llama8b_lookup_wanda06_backpatch_test_s37_001"
+      ],
+      "patch": "same_episode_b_prompt",
+      "baseline": "mean_state_same_layer",
+      "variant": "composed",
+      "model_state": "pruned"
+    },
+    {
+      "id": "R_llama8b_add_wanda07_heldout_mean_state_vs_random_norm_matched",
+      "kind": "patch_gain",
+      "runs": [
+        "results/confirm_llama8b_add_wanda07_backpatch_test_s11_001",
+        "results/confirm_llama8b_add_wanda07_backpatch_test_s23_001",
+        "results/confirm_llama8b_add_wanda07_backpatch_test_s37_001"
+      ],
+      "patch": "heldout_mean_state",
+      "baseline": "random_norm_matched",
+      "variant": "composed",
+      "model_state": "pruned"
+    },
+    {
+      "id": "R_qwen7b_lookup_wanda04_heldout_mean_state_vs_random_norm_matched",
+      "kind": "patch_gain",
+      "runs": [
+        "results/confirm_qwen7b_lookup_wanda04_backpatch_test_s11_001",
+        "results/confirm_qwen7b_lookup_wanda04_backpatch_test_s23_001",
+        "results/confirm_qwen7b_lookup_wanda04_backpatch_test_s37_001"
+      ],
+      "patch": "heldout_mean_state",
+      "baseline": "random_norm_matched",
+      "variant": "composed",
+      "model_state": "pruned"
+    },
+    {
+      "id": "R_llama8b_lookup_wanda06_heldout_mean_state_vs_random_norm_matched",
+      "kind": "patch_gain",
+      "runs": [
+        "results/confirm_llama8b_lookup_wanda06_backpatch_test_s11_001",
+        "results/confirm_llama8b_lookup_wanda06_backpatch_test_s23_001",
+        "results/confirm_llama8b_lookup_wanda06_backpatch_test_s37_001"
+      ],
+      "patch": "heldout_mean_state",
+      "baseline": "random_norm_matched",
+      "variant": "composed",
+      "model_state": "pruned"
+    },
+    {
+      "id": "R_llama8b_add_wanda07_heldout_mean_state_vs_mean_state_shuffled_dims",
+      "kind": "patch_gain",
+      "runs": [
+        "results/confirm_llama8b_add_wanda07_backpatch_test_s11_001",
+        "results/confirm_llama8b_add_wanda07_backpatch_test_s23_001",
+        "results/confirm_llama8b_add_wanda07_backpatch_test_s37_001"
+      ],
+      "patch": "heldout_mean_state",
+      "baseline": "mean_state_shuffled_dims",
+      "variant": "composed",
+      "model_state": "pruned"
+    },
+    {
+      "id": "R_qwen7b_lookup_wanda04_heldout_mean_state_vs_mean_state_shuffled_dims",
+      "kind": "patch_gain",
+      "runs": [
+        "results/confirm_qwen7b_lookup_wanda04_backpatch_test_s11_001",
+        "results/confirm_qwen7b_lookup_wanda04_backpatch_test_s23_001",
+        "results/confirm_qwen7b_lookup_wanda04_backpatch_test_s37_001"
+      ],
+      "patch": "heldout_mean_state",
+      "baseline": "mean_state_shuffled_dims",
+      "variant": "composed",
+      "model_state": "pruned"
+    },
+    {
+      "id": "R_llama8b_lookup_wanda06_heldout_mean_state_vs_mean_state_shuffled_dims",
+      "kind": "patch_gain",
+      "runs": [
+        "results/confirm_llama8b_lookup_wanda06_backpatch_test_s11_001",
+        "results/confirm_llama8b_lookup_wanda06_backpatch_test_s23_001",
+        "results/confirm_llama8b_lookup_wanda06_backpatch_test_s37_001"
+      ],
+      "patch": "heldout_mean_state",
+      "baseline": "mean_state_shuffled_dims",
+      "variant": "composed",
+      "model_state": "pruned"
+    }
+  ]
+}

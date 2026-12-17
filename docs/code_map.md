@@ -35,6 +35,8 @@ Read the named module for a task; avoid opening datasets/results wholesale.
 | `organization_diagnostics.py` | Discovery-only activation/causal vectors, concentration, overlap and repeated-run stability with coverage and signed-score preservation. |
 | `layer_readout.py` | Logit lens: per-layer log-probs of caller-chosen candidate tokens at the answer position via the model's own final norm/unembedding (Llama/Qwen2/Mistral adapters). |
 | `answer_margins.py`, `margin_analysis.py` | Closed-set teacher-forced answer margins (gold vs best alternative); margin-matched and margin-adjusted (Firth logistic, sparse-event flag) damage contrasts with cluster bootstrap. See `docs/composition_validation_plan.md`. |
+| `layer_patching.py` | Last-position layer outputs; back-patching a later layer's state into an earlier layer (prompt pass only); arbitrary per-prompt vector patches. |
+| `confirmation.py` | Pooled (across strata) one-sided cluster bootstrap and Holm correction for confirmatory claim families. |
 | `scenes.py` | Deterministic synthetic coloured-shape scenes: JSON specs, non-overlapping layouts, fingerprints, PIL rendering (`shapes_v1`). |
 | `weight_compression.py` | Calibration-free reversible compression on the same projection adapters: per-row magnitude pruning and simulated RTN weight quantization (asymmetric, per input group). |
 | `signal_detection.py` | Yes/no sensitivity d' and criterion c (log-linear correction) from counts or 0/1 correctness. |
@@ -53,6 +55,8 @@ Read the named module for a task; avoid opening datasets/results wholesale.
 | `icml2027/build_controlled_composition.py`, `controlled_composition.py` | Research feasibility candidate: shared-evidence lookup→lookup / lookup→addition, executable labels, complete paired probes, expansion preserving splits; difficulty knobs `items` (confusable entities) and `filler` (lure-free irrelevant facts); wording `question_style`. See `docs/composition_benchmark_design.md`. |
 | `icml2027/composition_controls.py` | Reference-only primary estimates and separate behavioral sensitivity/invariance probe readouts. |
 | `icml2027/run_composition_localization.py` | One pruned condition: dense vs pruned logit lens (final vs intermediate) and a per-layer restoration sweep (`WandaPruning.dense_layers`). Exploratory, not on test. |
+| `icml2027/run_composition_backpatch.py` | Back-patching sweep or frozen pairs with mechanism controls and discovery (held-out) vectors; test split only via a frozen `--backpatch-protocol`. |
+| `icml2027/analyze_composition_confirmation.py`, `freeze_test_protocol.sh`, `run_test_protocol.sh` | Confirmation plan (primary Holm family + secondary) over test runs; freeze and run scripts. See `docs/projects/icml2027_test_protocol.md`. |
 | `icml2027/analyze_composition_errors.py` | Exploratory feature/fragility analysis of composed failures after pruning (CPU): generator features, dense margins, Firth model, per-episode fragility. |
 | `icml2027/compute_composition_margins.py`, `analyze_composition_margins.py` | Dense answer margins for the screen cohort (GPU) and the margin-controlled composed-vs-staged analysis of a finished screen (CPU). |
 | `icml2027/probe_composition_components.py` | Discovery-only component answer-loss probes on linked tasks; ranking and `selection.json` for protected pruning; `--validate-only`. |
