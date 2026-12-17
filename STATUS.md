@@ -1,10 +1,11 @@
-# Status — 2026-12-14
+# Status — 2026-12-17
 
 Main paper: ICML 2027 or IJCAI 2027 (undecided). UCT on hold (not closed); Waikato
 independent (strategy §Venues). Side, blocked time only: ICCV, `docs/projects/iccv2027.md`.
 
 ## Current state
-7B exploratory validation screens only (below); no test/confirmation.
+7B validation done; test protocol DRAFT awaiting approval (`docs/projects/icml2027_test_protocol.md`,
+freeze/run scripts ready, test split untouched). PLGrid 14B/32B package: `docs/plgrid_handoff.md`.
 
 ## Verified
 
@@ -34,7 +35,7 @@ geography v2 and Celebrities (CIs > 0); keep .5 / 4-bit ~0. Weaker than context 
 localization: composed readout lost in last layers; Llama geography: no effect. Back-patching: one mean later-layer state repairs pruned composition
 (add .41 -> .96; same-layer null; task-dependent); discovery vectors transfer. AWQ 3-bit: partial
 (Llama lookup yes, Qwen weak); 4-bit Llama add repaired 51-60%. Random/shuffled/same-layer
-controls null or destructive. Next: freeze test protocol.
+controls null or destructive. Next: user approves protocol -> freeze -> 7-8 h test run.
 ICCV side (Qwen2-VL-2B): 3-bit quantization hurts binding, not controls. `docs/projects/iccv2027.md`.
 Limits: exploratory uncertainty/point flags; context use ≠ factual storage;
-masks ≠ physical compression; targeted restoration and confirmation analysis pending.
+masks ≠ physical compression.

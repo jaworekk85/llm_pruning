@@ -1,0 +1,38 @@
+{
+  "experiment_name": "qwen32b_add_wanda_curve_discovery_001",
+  "dataset_path": "../../../../results/composition_add_directb_v1/records.jsonl",
+  "model_name": "Qwen/Qwen2.5-32B-Instruct",
+  "revision": "5ede1c97bbab6ce5cda5812749b4c0bdf79b18dd",
+  "device": "cuda",
+  "dtype": "bfloat16",
+  "local_files_only": true,
+  "split": "discovery",
+  "seed": 2027,
+  "prompt_policy": "tokenizer_chat_v1",
+  "batch_size": 4,
+  "max_new_tokens": 16,
+  "max_eval_source_groups": 128,
+  "retained_fractions": [
+    1.0,
+    0.8,
+    0.7,
+    0.6,
+    0.5,
+    0.4
+  ],
+  "calibration_modes": [
+    "composed"
+  ],
+  "calibration_seeds": [
+    11
+  ],
+  "calibration_token_budget": 4096,
+  "knowledge_scope": "context_supplied",
+  "bootstrap_samples": 1000,
+  "confidence": 0.95,
+  "max_atomic_loss": 0.05,
+  "minimum_extra_loss": 0.1,
+  "min_baseline_accuracy": 0.9,
+  "fixture_run": false,
+  "test_protocol_path": null
+}

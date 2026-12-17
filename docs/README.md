@@ -10,6 +10,7 @@ A routine fix does not need the research strategy, long spec or literature audit
 | What can we study now and later? (Polish guide) | [Research capabilities](research_capabilities.md) |
 | Current state and next action | [STATUS](../STATUS.md) |
 | New GPU server: setup and ordered commands | [Server handoff](server_handoff.md) |
+| PLGrid (Athena/Helios): Qwen 14B/32B setup, SLURM jobs, GPU-hour estimate | [PLGrid handoff](plgrid_handoff.md) |
 | Research priorities, phases and partner scope | [Research strategy](research_strategy.md) |
 | ICML runner contract, artifacts and lock | [ICML project](projects/icml2027.md) |
 | ICML server runs: configs, code, results, observations | [ICML run log](projects/icml2027_results.md) |
