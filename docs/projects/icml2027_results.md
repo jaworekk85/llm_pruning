@@ -84,6 +84,7 @@ modes {composed, mixed} x seeds {11, 23, 37}; 4096 discovery tokens per calibrat
 | `*_backpatch_frozen_r0{6,4,7}_{validation_s23,validation_s37,discovery_s11}_001` (queue y; dir names for s37/discovery got prefixed by the previous run name: `run()` overwrote `$tag`) | frozen pairs from queue x | fe1a22e | **Repair replicates** on new masks and on discovery: lookup_add 10→16 pruned composed .41–.45 → .95–.96 (fixes 93–100% of pruning-induced failures), dense .54–.66 → .87–.95; Qwen lookup 14→20 .75–.80 → .86–.88 (fixes .42–.53); Llama lookup .56–.65 → .68–.73 (fixes .41–.54). **But the other-episode control works almost as well** (lookup_add .90–.93, Qwen .88–.91, Llama lookup equal): the repair is not episode-specific, so it does not show that the episode's own second hop runs out of depth |
 | `{add_directb_llama31_8b,lookup_qwen7b,lookup_llama31_8b}_backpatch_controls_r0{7,4,6}_{validation_s23,discovery_s11}_001` | frozen pairs, `--foreign-config` | 07fc24c | controls at the frozen pair, pruned composed (validation s23 / discovery s11). **lookup_add Llama 10→16**: none .41/.41, own .96/.95, **mean state .96/.95**, same-layer other episode .41/.38 (no help), B-prompt state .85/.74, lookup-task mean .15/.12 (hurts). **Qwen lookup 14→20**: none .75/.80, own .88/.88, mean .88/.85, same-layer .76/.80, B-prompt .94/.95, add-task mean .92/.85. **Llama lookup 4→12**: none .56/.65, own .70/.73, mean .67/.73, same-layer .57/.64, B-prompt .71/.75, add-task mean **.85/.87** (dense .73 → .96). B stays ≥ .98 on lookup. Mean vectors are computed on the evaluated prompts (move to discovery before any claim) |
 | `{add_directb_llama31_8b,lookup_qwen7b,lookup_llama31_8b}_backpatch_heldout_r0{7,4,6}_validation_s{23,37}_001` | frozen pairs, `--vector-config`/`--foreign-vector-config` (discovery) | bf11b8a | **held-out vectors** (means estimated on discovery prompts in the same model state, applied on validation, new masks): pruned composed, s23/s37: lookup_add none .41/.45 → **same-task vector .97/.95** (fixes 100% of pruning-induced), other-task .14/.15; Qwen lookup .75/.77 → same-task .88/.88, **add-task .91/.92**; Llama lookup .56/.59 → same-task .67/.67, **add-task .85/.83** (dense .73 → .96). B unchanged (≤ ±.04 except lookup_add other-task). Held-out ≈ in-sample means: no leakage effect |
+| `{add_directb_llama31_8b,lookup_qwen7b,lookup_llama31_8b}_backpatch_awq3_validation_s{23,37}_001` | `composition_*_awq3_128`, frozen pruning pairs, discovery vectors | 06322ed | AWQ 3-bit, compressed composed s23/s37. **Llama lookup_add**: whole-model collapse (B .19–.20, composed .05–.06); no patch helps (≤ .10). **Llama lookup**: .24/.42 → held-out same-task vector .59/.66, **add-task vector .77/.73** (fixes 63–82% of compression-induced failures); B also recovers .78–.82 → .92–.95. **Qwen lookup**: .66/.70 → same-task vector .66/.73 (weak), add-task .66/.69, but **same-episode B-prompt state .90/.93**. Same-layer control null everywhere. Pairs not reselected for AWQ |
 Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjusted model
 (|log-odds| 5–8 under quasi-separation, e.g. −5.4 where raw was 0); use the `_firth_` runs.
 
@@ -199,6 +200,13 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
     and the addition state signalling "one more operation". Vectors estimated on discovery
     transfer to validation unchanged (lookup_add .41 → .96; lookup with the addition vector
     .56 → .85 Llama, .75 → .91 Qwen). Ready to freeze for test.
+
+25. **The stage-vector repair transfers to quantization only partly.** AWQ 3-bit: on Llama lookup
+    the discovery vectors repair most compression-induced failures (add-task vector .24–.42 →
+    .73–.77), but B is also damaged there; on Qwen lookup a shared vector barely helps at the
+    pruning-selected pair while the episode's own single-hop (B) state repairs .66–.70 → .90–.93,
+    so quantization also removes episode-specific information. Llama lookup_add collapses.
+    Claim the shared-vector repair for pruning; report quantization as partial.
 
 ## Open follow-ups
 
