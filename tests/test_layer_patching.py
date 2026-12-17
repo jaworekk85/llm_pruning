@@ -122,3 +122,36 @@ def test_backpatch_script_on_quantized_model(tmp_path, deep_loaded):
         assert {r["model_state"] for r in csv.DictReader(handle)} == {"dense", "pruned"}
     assert "rtn 3-bit" in (output / "summary.md").read_text()
     assert all(torch.equal(p, original[n]) for n, p in deep_loaded.model.named_parameters())
+
+
+def test_backpatch_test_split_requires_matching_frozen_protocol(tmp_path, deep_loaded):
+    import csv
+    import json
+    from dataclasses import replace
+    from unittest.mock import patch
+    from experiments.icml2027.run_composition_backpatch import backpatch_protocol, run
+    from tests.test_controlled_composition import config_for
+    val = replace(config_for(tmp_path), revision="0" * 40, split="validation")
+    screen_file = tmp_path / "screen_protocol.json"
+    screen_file.write_text(json.dumps(val.protocol()))
+    test_cfg = replace(val, split="test", test_protocol_path=screen_file)
+    disc = replace(val, split="discovery")
+    kwargs = {"mode": "composed", "retained": .5, "batch_size": 4}
+    frozen = tmp_path / "backpatch_protocol.json"
+    frozen.write_text(json.dumps(backpatch_protocol(val, seeds=[7], pairs=[(0, 3)], vector_config=disc,
+                                                    foreign_vector_config=None, **kwargs)))
+    common = {"gaps": [1], "stride": 1, "control_gap": 1, "results_root": tmp_path / "r", "vector_config": disc,
+              "backpatch_protocol_path": frozen, **kwargs}
+    with patch("experiments.icml2027.run_composition_backpatch.load_model", return_value=deep_loaded):
+        output = run(test_cfg, "bp_test", seed=7, fixed_pairs=[(0, 3)], **common)
+        for name, seed, pairs in (("bad_seed", 8, [(0, 3)]), ("bad_pair", 7, [(1, 3)])):
+            with pytest.raises(ValueError):
+                run(test_cfg, name, seed=seed, fixed_pairs=pairs, **common)
+        with pytest.raises(ValueError):
+            run(test_cfg, "no_protocol", seed=7, fixed_pairs=[(0, 3)], **{**common, "backpatch_protocol_path": None})
+    with (output / "episodes.csv").open(newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert {r["source_group_id"] for r in rows} and "heldout_mean_state" in {r["patch"] for r in rows}
+    with pytest.raises(ValueError):
+        backpatch_protocol(val, seeds=[7], pairs=[(0, 3)], vector_config=replace(val, split="test"),
+                           foreign_vector_config=None, **kwargs)

@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import csv
+import json
 import sys
 import time
 from pathlib import Path
@@ -108,7 +109,8 @@ def sweep_state(loaded, records, config, plan, *, batch_size, control_gap, dense
     def keep(patch, target, source, correct):
         if per_episode is not None:
             per_episode.extend({"model_state": state, "patch": patch, "target": target, "source": source,
-                                "record_id": r.id, "variant": r.metadata["variant"], "correct": bool(c)}
+                                "record_id": r.id, "source_group_id": r.metadata["source_group_id"],
+                                "variant": r.metadata["variant"], "correct": bool(c)}
                                for r, c in zip(records, correct, strict=True))
 
     rows = [row("none", None, None, base, base_echo)]
@@ -171,15 +173,50 @@ def foreign_states(loaded, foreign_config, batch_size):
     return last_position_layer_outputs(loaded, prompts, policy=foreign_config.prompt_policy, batch_size=batch_size)
 
 
+CONFIRMATION_PATCHES = ("own", "other_episode", "mean_state", "other_episode_same_layer", "same_episode_b_prompt",
+                        "mean_state_same_layer", "random_norm_matched", "mean_state_shuffled_dims",
+                        "heldout_mean_state", "heldout_foreign_task_mean")
+
+
+def backpatch_protocol(config, *, mode, seeds, retained, pairs, vector_config, foreign_vector_config, batch_size):
+    """Everything a test back-patching run must match: screen protocol, patch settings, vectors, code."""
+    if not pairs or vector_config is None or vector_config.split != "discovery":
+        raise ValueError("A frozen back-patching protocol needs pairs and a discovery vector config")
+    if foreign_vector_config is not None and foreign_vector_config.split != "discovery":
+        raise ValueError("Foreign vectors must come from discovery")
+    code = {name: file_fingerprint(REPO_ROOT / name)["sha256"] for name in
+            ("experiments/icml2027/run_composition_backpatch.py", "src/llm_pruning/layer_patching.py",
+             "experiments/icml2027/compute_composition_margins.py")}
+
+    def vectors(other):
+        if other is None:
+            return None
+        return {"split": other.split, **{k: v for k, v in other.protocol().items() if k != "chosen_on_split"}}
+
+    return {"schema_version": 1, "kind": "composition_backpatch", "screen": config.protocol(), "mode": mode,
+            "seeds": sorted(int(s) for s in seeds), "retained": retained, "pairs": [list(p) for p in pairs],
+            "vector_config": vectors(vector_config), "foreign_vector_config": vectors(foreign_vector_config),
+            "generation_batch_size": batch_size, "implementation_sha256": code}
+
+
 def run(config, experiment_name, *, mode, seed, retained, gaps, stride, control_gap, batch_size, results_root,
-        fixed_pairs=None, foreign_config=None, vector_config=None, foreign_vector_config=None):
+        fixed_pairs=None, foreign_config=None, vector_config=None, foreign_vector_config=None,
+        backpatch_protocol_path=None):
     output = results_root / experiment_name
     if output.exists():
         raise FileExistsError(f"Result directory already exists: {output}")
     if config.revision is None:
         raise ValueError("Pin an immutable model revision")
     if config.split == "test":
-        raise ValueError("Back-patching is exploratory; do not run it on the test split")
+        # Confirmation only: everything must match a protocol frozen on validation before test was opened.
+        if backpatch_protocol_path is None or foreign_config is not None:
+            raise ValueError("Test back-patching needs a frozen --backpatch-protocol and no exploratory controls")
+        frozen = json.loads(Path(backpatch_protocol_path).read_text(encoding="utf-8"))
+        current = backpatch_protocol(config, mode=mode, seeds=frozen.get("seeds", []), retained=retained,
+                                     pairs=fixed_pairs, vector_config=vector_config,
+                                     foreign_vector_config=foreign_vector_config, batch_size=batch_size)
+        if frozen != current or seed not in frozen["seeds"]:
+            raise ValueError("Test back-patching run differs from the frozen protocol")
     quantized = bool(getattr(config, "quantizer", None)) and bool(config.bits)
     if quantized and len(config.bits) != 1:
         raise ValueError("Back-patching a quantized model needs exactly one bit width in the config")
@@ -202,7 +239,9 @@ def run(config, experiment_name, *, mode, seed, retained, gaps, stride, control_
                                                   "foreign_vector_config": None if foreign_vector_config is None
                                                   else foreign_vector_config.to_dict(),
                                                   "stride": stride, "control_gap": control_gap,
-                                                  "generation_batch_size": batch_size, "episodes": len(episodes)}}
+                                                  "generation_batch_size": batch_size, "episodes": len(episodes),
+                                                  "backpatch_protocol": (None if backpatch_protocol_path is None else
+                                                                         file_fingerprint(backpatch_protocol_path))}}
     with RunArtifacts(output, REPO_ROOT, settings, run_kind="composition_backpatch",
                       dataset=file_fingerprint(config.dataset_path),
                       calibration_dataset=(file_fingerprint(config.calibration_dataset_path)
@@ -318,10 +357,29 @@ def main():
                         help="Another task on held-out prompts: its mean composed state is a patch.")
     parser.add_argument("--foreign-config", type=Path, default=None,
                         help="Another task family's config: its mean composed state is a control patch.")
+    parser.add_argument("--backpatch-protocol", type=Path, default=None,
+                        help="Frozen protocol JSON; required (and checked) on the test split.")
+    parser.add_argument("--freeze-backpatch-protocol", type=Path, default=None,
+                        help="Write the frozen protocol from a validation config (no model run); needs --pairs, "
+                             "--vector-config and --seeds.")
+    parser.add_argument("--seeds", type=int, nargs="+", default=None, help="Mask seeds allowed by a frozen protocol.")
     parser.add_argument("--results-root", type=Path, default=REPO_ROOT / "results")
     parser.add_argument("--validate-only", action="store_true")
     args = parser.parse_args()
     config = CompositionConfig.load(args.config)
+    pairs = None if args.pairs is None else [tuple(map(int, p.split(":"))) for p in args.pairs]
+    if args.freeze_backpatch_protocol is not None:
+        if config.split != "validation" or args.seeds is None:
+            raise ValueError("Freeze from a validation config with --seeds")
+        load = lambda p: None if p is None else CompositionConfig.load(p)  # noqa: E731
+        protocol = backpatch_protocol(config, mode=args.mode, seeds=args.seeds, retained=args.retained, pairs=pairs,
+                                      vector_config=load(args.vector_config),
+                                      foreign_vector_config=load(args.foreign_vector_config), batch_size=args.batch_size)
+        with args.freeze_backpatch_protocol.open("x", encoding="utf-8") as handle:
+            json.dump(protocol, handle, indent=2, allow_nan=False)
+            handle.write("\n")
+        print(f"Frozen back-patching protocol: {args.freeze_backpatch_protocol}")
+        return
     if args.validate_only:
         if args.foreign_config is not None:
             preflight(CompositionConfig.load(args.foreign_config))
@@ -332,7 +390,7 @@ def main():
     output = run(config, args.experiment_name, mode=args.mode, seed=args.seed, retained=args.retained,
                  gaps=args.gaps, stride=args.stride, control_gap=args.control_gap, batch_size=args.batch_size,
                  results_root=args.results_root,
-                 fixed_pairs=None if args.pairs is None else [tuple(map(int, p.split(":"))) for p in args.pairs],
+                 fixed_pairs=pairs, backpatch_protocol_path=args.backpatch_protocol,
                  foreign_config=None if args.foreign_config is None else CompositionConfig.load(args.foreign_config),
                  vector_config=None if args.vector_config is None else CompositionConfig.load(args.vector_config),
                  foreign_vector_config=(None if args.foreign_vector_config is None
