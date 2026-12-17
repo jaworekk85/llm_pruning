@@ -58,6 +58,23 @@ def score(records, outputs):
     return correct, echo
 
 
+def random_like_means(means, variant, seed):
+    """Per variant: a random Gaussian direction with the norm of that variant's mean state (fixed seed)."""
+    generator = torch.Generator().manual_seed(int(seed))
+    vectors = {}
+    for v, mean in means.items():
+        direction = torch.randn(mean.shape, generator=generator, dtype=torch.float32)
+        vectors[v] = (direction / direction.norm() * mean.float().norm()).to(mean.dtype)
+    return torch.stack([vectors[v] for v in variant])
+
+
+def shuffled_like_means(means, variant, seed):
+    """Per variant: the mean state with its hidden dimensions permuted (same norm and value distribution)."""
+    generator = torch.Generator().manual_seed(int(seed) + 1)
+    vectors = {v: mean[torch.randperm(mean.numel(), generator=generator)] for v, mean in means.items()}
+    return torch.stack([vectors[v] for v in variant])
+
+
 def sweep_state(loaded, records, config, plan, *, batch_size, control_gap, dense_correct=None, per_episode=None,
                 state="dense", controls=False, foreign=None, transfer=None):
     """Baseline plus every planned patch; returns (rows, baseline correctness per variant)."""
@@ -115,6 +132,10 @@ def sweep_state(loaded, records, config, plan, *, batch_size, control_gap, dense
             "mean_state": torch.stack([means[v] for v in variant]),        # one shared vector per variant
             "other_episode_same_layer": states[order, target],              # no extra depth
             "same_episode_b_prompt": states[same_episode_b, source],        # single-hop prompt, same facts
+            # Is it the later layer's content, or any vector of that size? (norm-matched controls)
+            "mean_state_same_layer": torch.stack([states[variant == v, target].mean(0) for v in variant]),
+            "random_norm_matched": random_like_means(means, variant, target + 1000 * source),
+            "mean_state_shuffled_dims": shuffled_like_means(means, variant, target + 1000 * source),
         }
         if foreign is not None:
             options["foreign_task_mean"] = foreign[:, source].mean(0)       # another task family

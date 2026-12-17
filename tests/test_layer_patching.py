@@ -78,7 +78,17 @@ def test_backpatch_script_runs_on_tiny_model_and_restores(tmp_path, deep_loaded)
         frozen_rows = list(csv.DictReader(handle))
     assert [(r["patch"], r["target"], r["source"]) for r in frozen_rows if r["model_state"] == "pruned"] == [
         ("none", "", ""), ("own", "0", "3"), ("other_episode", "0", "3"), ("mean_state", "0", "3"),
-        ("other_episode_same_layer", "0", "3"), ("same_episode_b_prompt", "0", "3")]
+        ("other_episode_same_layer", "0", "3"), ("same_episode_b_prompt", "0", "3"),
+        ("mean_state_same_layer", "0", "3"), ("random_norm_matched", "0", "3"), ("mean_state_shuffled_dims", "0", "3")]
+    from experiments.icml2027.run_composition_backpatch import random_like_means, shuffled_like_means
+    import numpy as np
+    means = {"composed": torch.arange(8.), "b": torch.ones(8)}
+    variant = np.array(["composed", "b", "composed"])
+    rand = random_like_means(means, variant, 3)
+    assert torch.allclose(rand.norm(dim=1), torch.stack([means[v].norm() for v in variant]))
+    assert torch.equal(rand, random_like_means(means, variant, 3))
+    shuf = shuffled_like_means(means, variant, 3)
+    assert torch.equal(shuf[0].sort().values, means["composed"]) and torch.equal(shuf[0], shuf[2])
     with patch("experiments.icml2027.run_composition_backpatch.load_model", return_value=deep_loaded):
         foreign = run(config, "bp_foreign", mode="composed", seed=7, retained=.5, gaps=[1], stride=1, control_gap=1,
                       batch_size=4, results_root=tmp_path / "r", fixed_pairs=[(1, 2)], foreign_config=config,
