@@ -37,5 +37,4 @@ localization: composed readout lost in last layers; Llama geography: no effect. 
 (Llama lookup yes, Qwen weak); 4-bit Llama add repaired 51-60%. Random/shuffled/same-layer
 controls null or destructive. Next: user approves protocol -> freeze -> 7-8 h test run.
 ICCV side (Qwen2-VL-2B): 3-bit quantization hurts binding, not controls. `docs/projects/iccv2027.md`.
-Limits: exploratory uncertainty/point flags; context use ≠ factual storage;
-masks ≠ physical compression.
+Limits: exploratory flags; context use ≠ factual storage; masks ≠ physical compression.
