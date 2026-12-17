@@ -94,3 +94,21 @@ def test_backpatch_script_runs_on_tiny_model_and_restores(tmp_path, deep_loaded)
     with pytest.raises(ValueError):
         run(replace(config, split="test"), "bp2", mode="composed", seed=7, retained=.5, gaps=[1], stride=1,
             control_gap=1, batch_size=4, results_root=tmp_path / "r")
+
+
+def test_backpatch_script_on_quantized_model(tmp_path, deep_loaded):
+    import csv
+    from dataclasses import replace
+    from unittest.mock import patch
+    from experiments.icml2027.run_composition_backpatch import run
+    from tests.test_controlled_composition import config_for
+    config = replace(config_for(tmp_path), revision="0" * 40, quantizer="rtn", bits=(3,), retained_fractions=(1.0,),
+                     quant_group_size=16)
+    original = {n: p.clone() for n, p in deep_loaded.model.named_parameters()}
+    with patch("experiments.icml2027.run_composition_backpatch.load_model", return_value=deep_loaded):
+        output = run(config, "bpq", mode="composed", seed=7, retained=1.0, gaps=[1], stride=1, control_gap=1,
+                     batch_size=4, results_root=tmp_path / "r", fixed_pairs=[(0, 2)])
+    with (output / "backpatch.csv").open(newline="") as handle:
+        assert {r["model_state"] for r in csv.DictReader(handle)} == {"dense", "pruned"}
+    assert "rtn 3-bit" in (output / "summary.md").read_text()
+    assert all(torch.equal(p, original[n]) for n, p in deep_loaded.model.named_parameters())

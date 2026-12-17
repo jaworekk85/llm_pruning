@@ -17,6 +17,7 @@ split as they are reported: a chosen pair must be frozen and confirmed on anothe
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
 import sys
 import time
@@ -30,7 +31,7 @@ for path in (REPO_ROOT, REPO_ROOT / "src"):
     sys.path.insert(0, str(path))
 
 from experiments.icml2027.composition_config import CompositionConfig
-from experiments.icml2027.run_composition_screen import make_calibration, preflight
+from experiments.icml2027.run_composition_screen import apply_compression, make_calibration, preflight
 from llm_pruning.layer_patching import (decoder_layers, generate_backpatched, generate_patched,
                                         last_position_layer_outputs)
 from llm_pruning.linked_tasks import decision
@@ -158,8 +159,12 @@ def run(config, experiment_name, *, mode, seed, retained, gaps, stride, control_
         raise ValueError("Pin an immutable model revision")
     if config.split == "test":
         raise ValueError("Back-patching is exploratory; do not run it on the test split")
-    if not 0 < retained < 1 or not gaps or any(type(g) is not int or g < 1 for g in gaps) or stride < 1:
-        raise ValueError("retained in (0,1), positive integer gaps and stride required")
+    quantized = bool(getattr(config, "quantizer", None)) and bool(config.bits)
+    if quantized and len(config.bits) != 1:
+        raise ValueError("Back-patching a quantized model needs exactly one bit width in the config")
+    if (not quantized and not 0 < retained < 1) or not gaps or any(type(g) is not int or g < 1 for g in gaps) \
+            or stride < 1:
+        raise ValueError("retained in (0,1) (pruning), positive integer gaps and stride required")
     if fixed_pairs is not None:
         control_gap = None  # frozen pairs: other-episode control for every pair
     elif control_gap not in gaps:
@@ -215,8 +220,11 @@ def run(config, experiment_name, *, mode, seed, retained, gaps, stride, control_
 
         dense_rows, dense_base = sweep_state(loaded, records, config, plan, foreign=foreign, transfer=transfers(),
                                              **common)
-        with WandaPruning(loaded.model) as pruning:
-            report = pruning.apply(batches, 1 - retained)
+        # "pruned" rows denote the compressed model: Wanda at `retained`, or the config's quantizer at one bit width.
+        compression = (apply_compression(config, loaded.model, batches, None, config.bits[0], seed) if quantized
+                       else contextlib.nullcontext())
+        with compression as quant, (contextlib.nullcontext() if quantized else WandaPruning(loaded.model)) as pruning:
+            report = quant[1] if quantized else pruning.apply(batches, 1 - retained)
             composed = np.array([r.metadata["variant"] == "composed" for r in records])
             pruned_foreign = foreign_states(loaded, foreign_config, batch_size) if foreign_config is not None else None
             pruned_rows, pruned_base = sweep_state(loaded, records, config, plan, dense_correct=dense_base,
@@ -244,7 +252,8 @@ def summary_lines(config, episodes, mode, seed, retained, seconds, dense_rows, p
         return "-" if value is None else f"{value:.2f}"
 
     lines = ["# Composition back-patching (exploratory, one condition)", "", "Status: complete.",
-             f"Condition: {mode} seed {seed} retained {retained}; {len(episodes)} reference episodes ({config.split}); "
+             f"Condition: {mode} seed {seed} " + (f"{config.quantizer} {config.bits[0]}-bit" if config.bits
+                                                  else f"retained {retained}") + f"; {len(episodes)} reference episodes ({config.split}); "
              f"{seconds} s. Pairs swept and reported on the same split.", ""]
     for name, rows in (("dense", dense_rows), ("pruned", pruned_rows)):
         base = rows[0]
