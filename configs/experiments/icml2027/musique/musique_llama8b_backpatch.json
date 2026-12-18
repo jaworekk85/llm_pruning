@@ -6,7 +6,7 @@
   "local_files_only": true,
   "seed": 2027,
   "prompt_policy": "tokenizer_chat_text_system_v1",
-  "batch_size": 4,
+  "batch_size": 8,
   "max_new_tokens": 24,
   "max_eval_source_groups": 96,
   "calibration_modes": [
