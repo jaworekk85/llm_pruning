@@ -121,6 +121,18 @@ Secondary (unadjusted):
 - Held-out vector beats norm-matched random in all three (+.69 to +.96) and the shuffled-dims mean in two;
   Llama lookup vs shuffled +.04 (p .11).
 
+## MuSiQue 2-hop, real text (queue 2026-12-18a; discovery -> validation, test untouched)
+
+- Data: `import_musique.py` on official `musique_ans_v1.0_dev.jsonl` (sha256 15fa6379..., two mirrors identical),
+  `results/musique_2hop_import_002` (records sha256 fe1de169...): 1216 episodes (discovery 486 / validation 365 /
+  test 365; 487 components). Same passages (2 supporting + 2 distractors) in every variant; A/B from the
+  official decomposition; 38% of steps were `subject >> relation` and use our template.
+- Choices fixed before any MuSiQue result (carried over from the controlled tasks): policy
+  `tokenizer_chat_text_system_v1` for both models (`tokenizer_chat_text_v1` checked on discovery only);
+  back-patching at Qwen keep .4 / Llama keep .6; pair picked on discovery by `pick_backpatch_pair.py`;
+  back-patching on 64 discovery / 96 validation groups (runtime).
+- Queue: `results/logs/queue_2026-12-18a.sh`.
+
 ## Observations (exploratory; hypothesis generation, not claims)
 
 1. **Composed-specific damage beyond dense margin.** At keep .4 every constituent and the
