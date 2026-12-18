@@ -1,0 +1,36 @@
+{
+  "experiment_name": "musique_llama8b_wanda_curve_discovery_001",
+  "dataset_path": "../../../../results/musique_2hop_import_002/records.jsonl",
+  "device": "cuda",
+  "dtype": "bfloat16",
+  "local_files_only": true,
+  "seed": 2027,
+  "prompt_policy": "tokenizer_chat_text_system_v1",
+  "batch_size": 4,
+  "max_new_tokens": 24,
+  "max_eval_source_groups": 512,
+  "calibration_modes": [
+    "composed"
+  ],
+  "calibration_token_budget": 4096,
+  "knowledge_scope": "context_supplied",
+  "bootstrap_samples": 1000,
+  "confidence": 0.95,
+  "min_baseline_accuracy": 0.7,
+  "fixture_run": false,
+  "test_protocol_path": null,
+  "model_name": "meta-llama/Llama-3.1-8B-Instruct",
+  "revision": "0e9e39f249a16976918f6564b8830bc894c89659",
+  "split": "discovery",
+  "retained_fractions": [
+    1.0,
+    0.8,
+    0.7,
+    0.6,
+    0.5,
+    0.4
+  ],
+  "calibration_seeds": [
+    11
+  ]
+}

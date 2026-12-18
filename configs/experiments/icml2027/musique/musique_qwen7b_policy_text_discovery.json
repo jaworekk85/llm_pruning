@@ -1,0 +1,31 @@
+{
+  "experiment_name": "musique_qwen7b_policy_text_discovery_001",
+  "dataset_path": "../../../../results/musique_2hop_import_002/records.jsonl",
+  "device": "cuda",
+  "dtype": "bfloat16",
+  "local_files_only": true,
+  "seed": 2027,
+  "prompt_policy": "tokenizer_chat_text_v1",
+  "batch_size": 4,
+  "max_new_tokens": 24,
+  "max_eval_source_groups": 512,
+  "calibration_modes": [
+    "composed"
+  ],
+  "calibration_token_budget": 4096,
+  "knowledge_scope": "context_supplied",
+  "bootstrap_samples": 1000,
+  "confidence": 0.95,
+  "min_baseline_accuracy": 0.7,
+  "fixture_run": false,
+  "test_protocol_path": null,
+  "model_name": "Qwen/Qwen2.5-7B-Instruct",
+  "revision": "a09a35458c702b33eeacc393d103063234e8bc28",
+  "split": "discovery",
+  "retained_fractions": [
+    1.0
+  ],
+  "calibration_seeds": [
+    11
+  ]
+}
