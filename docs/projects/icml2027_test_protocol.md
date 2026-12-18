@@ -1,6 +1,7 @@
 # ICML 2027 confirmation protocol (test split), 7–8B models
 
-**Status: DRAFT, awaiting approval. Not frozen. Test split never opened.**
+**Status: approved and frozen 2026-12-17 (commit 39056f8); test run done 2026-12-18 (26 jobs, all exit 0).
+Results: `results/confirm_analysis_test_001/`, summarized in `icml2027_results.md` §Confirmation.**
 Owner of this topic: this file. Results go to `icml2027_results.md` once the run is done.
 
 ## Principles

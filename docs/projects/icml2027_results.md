@@ -90,6 +90,37 @@ modes {composed, mixed} x seeds {11, 23, 37}; 4096 discovery tokens per calibrat
 Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjusted model
 (|log-odds| 5–8 under quasi-separation, e.g. −5.4 where raw was 0); use the `_firth_` runs.
 
+## Confirmation on test (pre-registered, 2026-12-18)
+
+Protocol `docs/projects/icml2027_test_protocol.md`, frozen at 39056f8; analysis `results/confirm_analysis_test_001/`.
+Primary family (Holm, one-sided, alpha .05; 3 mask seeds pooled, 128 test groups): **8/8 confirmed** (Holm p .0008 each).
+
+| Claim | Test estimate [one-sided 95% lower bound] | Validation |
+|---|---|---|
+| H Qwen lookup, Wanda .4 | +.18 [+.12] | +.21 |
+| H Qwen lookup_add, Wanda .4 | +.43 [+.34] | +.38 |
+| H Llama lookup, Wanda .6 | +.25 [+.16] | +.34 |
+| H Llama lookup_add, Wanda .7 | +.33 [+.20] | +.54 |
+| H Qwen lookup, AWQ 3-bit | +.26 [+.19] | +.30 |
+| R Llama lookup_add 10<-16, held-out vs same-layer mean | +.50 [+.43] | +.57 |
+| R Qwen lookup 14<-20 | +.09 [+.05] | +.12 |
+| R Llama lookup 4<-12 | +.09 [+.06] | +.11 |
+
+Test accuracies, dense -> compressed (mean of 3 seeds), A/B/composed/staged:
+- Qwen lookup Wanda .4: .98/1.0/.95/.99 -> 1.0/.99/.77/.99. AWQ3: -> .95/.99/.66/.97.
+- Qwen lookup_add Wanda .4: 1.0/.97/.97/.97 -> 1.0/.66/.20/.66. AWQ3: -> .97/.82/.67/.81.
+- Llama lookup Wanda .6: .84/.99/.77/.90 -> .97/.99/.62/.96.
+- Llama lookup_add Wanda .7: 1.0/.69/.59/.70 -> 1.0/.81/.47/.80.
+
+Secondary (unadjusted):
+- Qwen lookup_add AWQ3 +.11 (p .023).
+- **Closed-book did not replicate**: geography -.03 (p .84), Celebrities +.03 (p .21). Validation had +.07-.14.
+  Compression hurts everything there (A and staged fall too), with no composition-specific excess.
+- Foreign-task vector: Llama lookup +.28, Qwen lookup +.12, Llama lookup_add -.37 (harmful, as on validation).
+- Same-episode B-prompt state beats same-layer mean in all three (+.13 to +.31).
+- Held-out vector beats norm-matched random in all three (+.69 to +.96) and the shuffled-dims mean in two;
+  Llama lookup vs shuffled +.04 (p .11).
+
 ## Observations (exploratory; hypothesis generation, not claims)
 
 1. **Composed-specific damage beyond dense margin.** At keep .4 every constituent and the
@@ -246,4 +277,3 @@ Superseded: `lookup_server_margin_analysis[_harsh]_128_001` used the ridge-adjus
   layer-cost-matched protection at the same budget (`docs/protected_pruning.md`).
 - Localization with multi-layer windows (e.g. 20–24) and component-level probes on discovery.
 - Scaling within Qwen2.5 (1.5B, 3B here; 14B+ needs more GPU memory; PLGrid being explored).
-- Before any test run: freeze family/difficulty, retained level(s), margin bins, multiplicity.
